@@ -1,2 +1,35 @@
 # Diagnostics
-Gerenciamento de LOGS
+
+Sistema independente de diagnóstico, rastreabilidade e preservação de falhas em aplicações.
+
+O objetivo é reconstruir tecnicamente o que aconteceu durante a execução de uma aplicação: tarefas, atividades, operações, dependências, eventos, falhas, consequências e recuperação.
+
+## Componentes
+
+- **Diagnostics Runtime:** primeira etapa. Componente leve, local e sem interface, incorporado ou distribuído junto aos executáveis monitorados.
+- **Diagnostics Manager:** etapa futura. Ferramenta para importar, analisar e reconstruir relatórios produzidos pelo Runtime.
+
+Os dois componentes pertencem a este único repositório e produto.
+
+## Princípios
+
+- Funcionamento local e offline.
+- Sem telemetria ou envio automático.
+- Captura seletiva e baixo impacto na aplicação.
+- Privacidade por padrão e coleta mínima.
+- Registro correlacionado de tarefas, operações, dependências e eventos.
+- Preservação prioritária de ocorrências fatais.
+- Armazenamento local com retenção configurável.
+- Formato de relatório independente da linguagem de implementação.
+
+## Estado do projeto
+
+Em fase de especificação e planejamento técnico. A implementação ainda não foi iniciada. Decisões pendentes estão identificadas na documentação e não devem ser tratadas como aprovadas.
+
+## Documentação
+
+- [Especificação](docs/SPECIFICATION.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Registro de decisões](docs/DECISIONS.md)
+- [Plano de desenvolvimento](docs/ROADMAP.md)
+- [Segurança e privacidade](SECURITY.md)
