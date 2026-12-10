@@ -194,3 +194,31 @@ Após exclusão do conteúdo local, pode permanecer um recibo mínimo de entrega
 - Edição vigente e mapeamento formal da ABNT NBR ISO 9001.
 
 Consulte SUPERVISOR.md, DOSSIER_FORMAT.md, RISK_REGISTER.md e QUALITY_MANAGEMENT.md. Este complemento prevalece sobre itens anteriores incompatíveis.
+
+
+## 6. Decisões — Runtime residente e interação (10/12/2026)
+
+### 6.1 Decisões aprovadas
+
+- O Diagnostics é um sistema técnico de gerenciamento de logs, rastreabilidade, diagnóstico e preservação de falhas, administrado pelo responsável técnico. Não é uma ferramenta de trabalho dos engenheiros.
+- Runtime será uma biblioteca/SDK incorporável às aplicações, não um programa de interface própria.
+- A direção de integração aprovada é ABI C; C/C++ é a direção inicial para a prova de conceito.
+- Runtime e Supervisor são invisíveis ao usuário final. Não oferecem GUI, painel, menu, configurações ou comandos para que funcionários os controlem ou com os quais interajam.
+- A aplicação hospedeira mantém a responsabilidade por suas mensagens e interface.
+- Erros comuns seguem a experiência normal da aplicação; eventual pergunta para notificar/registrar é apresentada pela aplicação hospedeira, não por uma janela do Diagnostics.
+- Ocorrências FATAL são preservadas e notificadas tecnicamente de forma automática, sem depender de intervenção do usuário final.
+- Diagnostics observa e registra; não controla, corrige ou administra a aplicação hospedeira.
+
+### 6.2 Metáfora do produto
+
+A frase “um parasita que fica nas aplicações, sem afetá-las e sem cuidar delas” é aceita como metáfora informal para explicar o papel residente e passivo. Em documentação técnica, usar “componente residente de observabilidade passiva”, evitando sugerir coleta invasiva ou consumo sem limites.
+
+### 6.3 Orçamento de tamanho a reconciliar
+
+A meta comunicada para o Runtime SDK/biblioteca é até 10 MB. Há decisões anteriores de meta de 5 MB para Runtime e teto de 10 MB para o pacote completo Runtime + Supervisor + dependências. Os valores precisam ser reconciliados em provas técnicas, medindo separadamente SDK, incremento por consumidor, Supervisor e pacote total. Não declarar simultaneamente todos os limites como cumpridos sem medição.
+
+### 6.4 Pendências preservadas
+
+Continuam em aberto: compilador/toolchain, padrão C/C++, detalhes da ABI, bibliotecas, dependências, IPC, persistência, API definitiva, estrutura física de pastas e processo de build. A próxima etapa é uma comparação técnica antes de implementar.
+
+**Precedência:** esta seção atualiza descrições anteriores que atribuíam GUI, controles ou interação direta ao usuário final, e substitui a interpretação de que a notificação fatal dependeria de ação do usuário.
