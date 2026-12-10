@@ -58,3 +58,6 @@ O Runtime e o Supervisor devem funcionar sem depender da disponibilidade do Mana
 A arquitetura adota persistência redundante Runtime/Supervisor, integridade, reconciliação e recuperação. O Supervisor terá proteção essencial ativa no modo completo e comportamento adaptativo para reduzir trabalho secundário quando ocioso. Formato, protocolo, autenticação, autorização, retenção e benchmarks continuam pendentes.
 
 O teto de 10 MB refere-se ao pacote distribuído Runtime + Supervisor + dependências próprias, não aos arquivos de log e pacotes ZIP gerados durante a execução.
+
+
+**Precedência documental:** esta atualização substitui a formulação anterior de “sem envio automático”. O produto não fará telemetria para terceiros; a entrega de diagnósticos ao Manager configurado seguirá a política de transmissão, autorização e segurança que ainda será definida.
