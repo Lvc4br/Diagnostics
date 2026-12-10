@@ -222,3 +222,35 @@ A meta comunicada para o Runtime SDK/biblioteca é até 10 MB. Há decisões ant
 Continuam em aberto: compilador/toolchain, padrão C/C++, detalhes da ABI, bibliotecas, dependências, IPC, persistência, API definitiva, estrutura física de pastas e processo de build. A próxima etapa é uma comparação técnica antes de implementar.
 
 **Precedência:** esta seção atualiza descrições anteriores que atribuíam GUI, controles ou interação direta ao usuário final, e substitui a interpretação de que a notificação fatal dependeria de ação do usuário.
+
+## Atualização — linguagem C/C++ e tamanho do Runtime (10/12/2026)
+
+Esta atualização prevalece sobre registros anteriores incompatíveis nas seções de linguagens e tamanho.
+
+### Decisões aprovadas
+- [x] Utilizar **C e C++** na implementação do Diagnostics Runtime.
+- [x] Manter a **ABI C** como interface pública de integração.
+- [x] Versionar a ABI e manter a implementação interna independente da versão da aplicação hospedeira, quando houver compatibilidade.
+- [x] Trabalhar com meta atual de até **10 MB para a biblioteca Runtime**, sujeita a medição.
+
+### Ainda não decidido
+- Linguagem predominante ou divisão de módulos entre C e C++.
+- Padrões C/C++ e convenção de chamada.
+- Compilador/toolchain oficial.
+- MSVCRT ou UCRT e requisitos de runtime.
+- Bibliotecas, linking e distribuição.
+- Orçamento definitivo do pacote completo.
+
+### Critério de tamanho
+Medir separadamente: (1) biblioteca Runtime; (2) incremento real em cada aplicação; (3) Supervisor; (4) pacote completo distribuído. Metas anteriores de 5 MB para Runtime e 10 MB para pacote completo precisam ser reconciliadas com a meta atual de até 10 MB para a biblioteca. Não declarar cumprimento antes de builds reproduzíveis. Não remover funções essenciais de segurança, privacidade ou preservação para reduzir tamanho.
+
+### Toolchains candidatas
+MinGW-w64/GCC, MSVC e Clang/LLVM foram comparados, mas nenhuma escolha foi aprovada. A combinação GCC principal + MSVC para validação + Clang complementar é apenas hipótese até benchmark e teste de compatibilidade real.
+
+### Testes obrigatórios
+- Builds equivalentes x86 e x64.
+- Windows 7, 10 e 11, incluindo avaliação de CRT e APIs.
+- Tamanho, dependências, memória, CPU, latência e inicialização.
+- ABI consumida por aplicações de linguagens diferentes.
+- Falha do Runtime, Supervisor, IPC, armazenamento e pressão de recursos.
+- Evidência de que falha do Diagnostics não bloqueia nem encerra automaticamente a aplicação hospedeira.
