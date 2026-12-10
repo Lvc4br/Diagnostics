@@ -218,3 +218,35 @@ O teto de 10 MB abrange Runtime, Supervisor e dependências próprias distribuí
 
 
 **Precedência:** a seção 11 atualiza e prevalece sobre trechos anteriores que descrevam Manager apenas como importador manual, proíbam qualquer transmissão ou indiquem que o Supervisor ainda está sem diretriz. O Runtime continua offline-capable; transmissão será apenas ao Manager configurado, sob política de segurança e autorização ainda pendente.
+
+
+## 11.5 Exclusão segura após confirmação de backup pelo Manager
+
+A exclusão local é uma operação condicionada, não uma consequência automática do upload. O Runtime/Supervisor devem preservar o dossiê e os pacotes de origem até receberem do Diagnostics Manager uma autorização explícita e verificável, emitida individualmente para o conteúdo correspondente.
+
+A luz verde só é válida quando o Manager confirmar todos os pontos:
+1. recepção integral do conteúdo;
+2. validação do manifesto, esquema, contagens e hashes/checksums;
+3. persistência durável no armazenamento central;
+4. conclusão de backup central;
+5. verificação de integridade do backup e evidência de que ele é recuperável.
+
+A autorização deve vincular, no mínimo, identificador do pacote/dossiê, hash do conteúdo, versão do esquema, identificador do backup, estado de validação, estado de persistência, estado de backup, timestamp e identidade autenticável do Manager. Deve ser resistente a repetição indevida e não pode autorizar conteúdo diferente daquele que foi validado e copiado.
+
+**Matriz de decisão:**
+
+| Condição | Ação local |
+|---|---|
+| Manager indisponível ou sem configuração | Preservar; manter pendente |
+| Upload/recepção sem confirmação de persistência | Preservar |
+| Persistido, mas backup não concluído | Preservar |
+| Backup falhou, está incompleto ou não é verificável | Preservar |
+| Hash/ID/manifesto divergente | Preservar e sinalizar inconsistência |
+| Confirmação perdida ou resposta ambígua | Preservar; reenviar de forma idempotente |
+| Confirmação válida para ID e hash exatos, com backup verificável | Autorizar exclusão somente da cópia correspondente |
+
+A exclusão deve ser auditável e tolerante a interrupções: se o processo parar durante a limpeza, a próxima inicialização deve reconciliar o estado sem apagar conteúdo que não tenha autorização válida. Um recibo mínimo, sem o conteúdo do dossiê, pode permanecer localmente para comprovar a transferência e evitar duplicação lógica.
+
+A política operacional de backup do Manager — destinos, redundância física/lógica, retenção, periodicidade e testes de restauração — permanece pendente. Isso não altera a condição já aprovada: sem backup concluído e verificável, não há autorização de exclusão.
+
+**Precedência:** esta seção prevalece sobre qualquer trecho anterior que trate a confirmação de armazenamento como condição suficiente para apagar a cópia local.
