@@ -91,3 +91,22 @@ A falha do gravador, do IPC ou do Supervisor não pode causar bloqueio infinito 
 ## 9. Segurança
 
 Aplicar menor privilégio, ACLs adequadas no armazenamento e IPC, sanitização, proteção contra injeção de conteúdo em logs, limites de tamanho e validação de esquema. Criptografia em repouso e gestão de chaves permanecem pendentes.
+
+
+---
+
+## Atualização de precedência — Supervisor, dossiês e qualidade (10/12/2026)
+
+Esta seção prevalece sobre formulações anteriores deste documento que tratem o Supervisor como ainda não decidido ou que indiquem que sua obrigatoriedade permanece em aberto.
+
+- O Supervisor é um processo independente iniciado junto com a aplicação monitorada na primeira versão, sem exigir serviço permanente do Windows.
+- A falha do Supervisor não pode bloquear nem encerrar a aplicação. O Runtime mantém persistência local independente.
+- A comunicação deve ser não bloqueante no caminho principal, com timeout, filas limitadas e reconexão controlada.
+- Recuperação e reconciliação ocorrem em segundo plano, com limites de CPU, memória, disco e rede, podendo ser adiadas e retomadas.
+- O estado de proteção deve refletir evidências de atividade, comunicação, persistência e integridade.
+- A decisão entre Supervisor por aplicação e Supervisor compartilhado permanece pendente.
+- O formato binário de dossiê, o catálogo de códigos e o modelo híbrido de interpretação estão descritos em DOSSIER_FORMAT.md; algoritmos e formatos finais não foram escolhidos.
+- Riscos de ponta a ponta estão catalogados em RISK_REGISTER.md.
+- Gestão da qualidade e alinhamento à ABNT NBR ISO 9001 estão descritos em QUALITY_MANAGEMENT.md; não há declaração de certificação ou conformidade integral.
+
+A nova documentação específica prevalece em caso de divergência com trechos conceituais anteriores.
