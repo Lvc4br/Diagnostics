@@ -215,3 +215,6 @@ O Manager é futuro e não é requisito para operação local. Protocolo, autent
 ### 11.4 Orçamento de distribuição
 
 O teto de 10 MB abrange Runtime, Supervisor e dependências próprias distribuídas. Logs, pacotes ZIP e histórico gerados durante a execução não entram no orçamento do executável; terão cotas e retenção próprias. Segurança e funções essenciais não podem ser removidas apenas para cumprir o limite.
+
+
+**Precedência:** a seção 11 atualiza e prevalece sobre trechos anteriores que descrevam Manager apenas como importador manual, proíbam qualquer transmissão ou indiquem que o Supervisor ainda está sem diretriz. O Runtime continua offline-capable; transmissão será apenas ao Manager configurado, sob política de segurança e autorização ainda pendente.
