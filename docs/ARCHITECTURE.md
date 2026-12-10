@@ -110,3 +110,63 @@ Esta seção prevalece sobre formulações anteriores deste documento que tratem
 - Gestão da qualidade e alinhamento à ABNT NBR ISO 9001 estão descritos em QUALITY_MANAGEMENT.md; não há declaração de certificação ou conformidade integral.
 
 A nova documentação específica prevalece em caso de divergência com trechos conceituais anteriores.
+
+
+## Atualização arquitetural — Runtime residente e modelo de interação (10/12/2026)
+
+Esta atualização registra decisões do responsável do produto e prevalece sobre descrições anteriores incompatíveis.
+
+### Natureza do Diagnostics
+
+O Diagnostics é um sistema técnico de gerenciamento de logs, rastreabilidade, diagnóstico e preservação de falhas, administrado pelo responsável técnico do produto. Não é uma ferramenta de trabalho dos engenheiros nem um painel de produtividade.
+
+Metáfora interna: “um parasita que fica nas aplicações, sem afetá-las e sem cuidar delas”. Interpretação técnica: componente residente de observabilidade passiva. Ele observa eventos autorizados, registra evidências e preserva diagnósticos; não controla, corrige, gerencia ou toma decisões de negócio pela aplicação.
+
+### Separação de responsabilidades
+
+- **Aplicação hospedeira:** continua responsável pela interface, mensagens e fluxo de trabalho do usuário.
+- **Runtime:** biblioteca incorporada à aplicação; captura e registra eventos permitidos, aplica privacidade e mantém persistência local.
+- **Supervisor:** processo independente e invisível ao usuário; recebe e preserva cópias, verifica integridade e apoia recuperação.
+- **Manager:** ambiente administrativo futuro do responsável técnico para consultar, correlacionar e investigar os registros.
+
+Runtime e Supervisor não oferecem interface administrativa, painel, menu, configurações ou comandos para o usuário final. O usuário final não pode iniciar, parar, configurar, controlar ou interagir diretamente com eles.
+
+### Política de apresentação e notificação
+
+- Em erros comuns, a aplicação hospedeira apresenta sua mensagem normal. Se houver uma pergunta sobre notificar/registrar o erro, essa interação pertence à aplicação hospedeira; o Runtime não abre uma interface própria.
+- Em ocorrência classificada como FATAL, a preservação e a notificação técnica são automáticas e obrigatórias, sem depender de consentimento/intervenção do usuário final.
+- O evento fatal é encaminhado ao Supervisor e, quando Manager estiver configurado e disponível conforme a política de transmissão aprovada, priorizado para envio.
+- A notificação técnica automática não autoriza coletar conteúdo proibido: allowlist, sanitização e privacidade continuam obrigatórias.
+- Se a aplicação hospedeira optar por exibir uma mensagem ao usuário, ela continua sendo responsável por essa interface. O Diagnostics não interrompe o trabalho para pedir decisões administrativas.
+
+### Runtime como biblioteca incorporável
+
+A direção de distribuição aprovada é um SDK/biblioteca incorporável, carregado dentro do processo da aplicação, com interface ABI C. C/C++ é a direção tecnológica escolhida para orientar a prova de conceito; compilador, padrão da linguagem, toolchain, dependências e detalhes de implementação continuam pendentes.
+
+A biblioteca deve ser reutilizável por aplicações de linguagens diferentes, desde que possam consumir a ABI C e respeitem o contrato documentado. O Runtime não será um programa com GUI que o funcionário precise abrir.
+
+### Isolamento e não interferência
+
+- O Runtime observa e registra; não corrige nem controla a aplicação.
+- Não altera arquivos de projeto, documentos ou dados de engenharia.
+- Não injeta interface, não captura teclas/cliques/tela e não monitora atividade fora da instrumentação autorizada.
+- Chamadas da API devem retornar rapidamente; nenhuma espera indefinida no caminho principal.
+- Persistência, compactação, reconciliação e transmissão devem ocorrer fora da thread principal e sob limites.
+- Falhas do Diagnostics devem ser isoladas para não derrubar ou bloquear automaticamente a aplicação.
+- “Sem afetar” é objetivo de projeto, não promessa matemática: impacto, estabilidade e compatibilidade serão medidos em testes e benchmarks.
+
+### Tamanho e distribuição — esclarecimento necessário
+
+O requisito confirmado pelo responsável é que a biblioteca Runtime possa ser incorporada/distribuída com as aplicações e tenha tamanho máximo desejado de 10 MB, sem comprometer o funcionamento da aplicação.
+
+Há uma meta anterior de 5 MB para o Runtime e um teto anterior de 10 MB para o pacote completo Runtime + Supervisor + dependências próprias. Esses orçamentos não podem ser considerados simultaneamente comprovados: uma biblioteca de até 10 MB somada ao Supervisor pode ultrapassar o teto do pacote completo. A próxima etapa deverá reconciliar formalmente:
+1. tamanho do artefato Runtime/SDK;
+2. acréscimo real no executável/pacote de cada aplicação;
+3. tamanho do Supervisor;
+4. tamanho total distribuído do Diagnostics.
+
+Nenhuma funcionalidade essencial de segurança, privacidade ou preservação será removida apenas para atingir um número. Medições reproduzíveis decidirão a viabilidade.
+
+### Estado
+
+A direção de arquitetura e o modelo de interação estão aprovados conceitualmente. Ainda não há implementação. Linguagens em nível de compilador, bibliotecas de terceiros, mecanismo IPC, formato de persistência, estrutura de diretórios e layout físico do repositório continuam pendentes de comparação técnica.
