@@ -183,3 +183,35 @@ A API deve ser pequena, documentada, estável e não permitir que o Runtime cont
 ## 10. Decisões ainda abertas
 
 Ver `DECISIONS.md`. Nenhuma opção técnica listada como pendente deve ser tratada como decisão final.
+
+
+## 11. Atualização arquitetural — Runtime, Supervisor e Manager
+
+### 11.1 Nomenclatura
+
+Diagnostics Manager e Diagnostics Server são o mesmo componente. “Server” descreve a função central do Manager, planejado para etapa futura e administrado pelo responsável do produto. Não existe um quarto componente separado chamado Server.
+
+### 11.2 Supervisor híbrido e autoproteção
+
+A diretriz arquitetural combina Supervisor iniciado junto com a aplicação no modo completo e comportamento adaptativo para economizar recursos. Recepção, integridade e preservação essenciais permanecem ativas; trabalho secundário pode ser reduzido quando ocioso.
+
+Runtime mantém persistência local incremental e encaminha eventos ao Supervisor, que mantém cópia independente. A confirmação deve representar persistência efetiva, não apenas recebimento em memória. Eventos devem ter IDs/sequência e mecanismos de integridade para detectar lacunas, duplicações, truncamento e corrupção. Deve existir reconciliação e recuperação após reinício. A falha de um componente não deve derrubar automaticamente a aplicação monitorada.
+
+### 11.3 Fluxo de armazenamento e entrega proposto
+
+- Durante a execução, Runtime grava localmente e encaminha continuamente ao Supervisor.
+- Ocorrências graves/fatais recebem prioridade de encaminhamento ao Manager quando configurado e disponível.
+- Se Manager ainda não existir ou estiver offline, os eventos permanecem em fila local protegida.
+- Ao fechar cada dia/segmento, os registros são validados e compactados em pacote diário. ZIP é a proposta inicial, sujeita a benchmark.
+- A ideia atual é encaminhar os pacotes diários restantes em lote mensal.
+- O pacote deve conter manifesto e hashes/checksums para validar versão do esquema, segmentos e integridade.
+- Manager deve validar e persistir o conteúdo antes de devolver confirmação verificável.
+- Somente depois dessa confirmação podem ser excluídos os arquivos locais temporários correspondentes.
+- Falhas de rede mantêm os pacotes pendentes; reenvio deve ser idempotente.
+- O segmento incremental original não pode ser destruído durante a compactação.
+
+O Manager é futuro e não é requisito para operação local. Protocolo, autenticação, criptografia em trânsito, autorização, política de envio automático, confirmação durável e retenção central permanecem pendentes. Não haverá telemetria para terceiros.
+
+### 11.4 Orçamento de distribuição
+
+O teto de 10 MB abrange Runtime, Supervisor e dependências próprias distribuídas. Logs, pacotes ZIP e histórico gerados durante a execução não entram no orçamento do executável; terão cotas e retenção próprias. Segurança e funções essenciais não podem ser removidas apenas para cumprir o limite.
