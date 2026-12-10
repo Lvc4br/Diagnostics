@@ -250,3 +250,34 @@ A exclusão deve ser auditável e tolerante a interrupções: se o processo para
 A política operacional de backup do Manager — destinos, redundância física/lógica, retenção, periodicidade e testes de restauração — permanece pendente. Isso não altera a condição já aprovada: sem backup concluído e verificável, não há autorização de exclusão.
 
 **Precedência:** esta seção prevalece sobre qualquer trecho anterior que trate a confirmação de armazenamento como condição suficiente para apagar a cópia local.
+
+
+---
+
+## Complemento de requisitos — Supervisor, dossiês e qualidade (10/12/2026)
+
+### Requisitos do Supervisor
+
+- A falha do Supervisor não deve encerrar, bloquear ou impedir a aplicação monitorada de continuar.
+- O Runtime mantém persistência local independente do Supervisor.
+- IPC não pode bloquear indefinidamente a aplicação; deve haver timeout, fila limitada e tratamento de desconexão.
+- A recuperação deve ocorrer em segundo plano, ser limitada por recursos, interrompível e retomável.
+- O estado de proteção deve distinguir NORMAL, DEGRADADO, CRÍTICO e DESCONHECIDO e registrar evidências, última verificação e transições.
+- O autodiagnóstico deve ser complementado por verificações cruzadas; falta de evidência resulta em DESCONHECIDO.
+
+### Requisitos dos dossiês
+
+- Pacote diário e dossiê de emergência são fluxos distintos, correlacionados e não substituíveis.
+- Dossiês podem usar serialização binária compacta, mas binário não é criptografia.
+- O catálogo de códigos deve ser versionado e não reutilizar códigos com significados diferentes.
+- Cada ocorrência/evento tem ID próprio, além do código que identifica o tipo.
+- O dossiê leva versão do esquema/catálogo e metadados essenciais; o Manager mantém o dicionário completo protegido e versionado.
+- Estado de proteção e suas transições devem acompanhar os dossiês.
+- Manifesto, hashes e assinatura devem permitir validação; algoritmos e formato permanecem pendentes.
+- Privacidade, allowlist e sanitização são aplicadas antes da serialização.
+
+### Requisitos de qualidade
+
+Manter rastreabilidade entre requisitos, riscos, decisões, alterações, testes, evidências e versões liberadas. Compatibilidade, desempenho, preservação e ausência de impacto operacional inaceitável devem ser demonstrados por testes, não presumidos. O projeto buscará alinhamento aos requisitos aplicáveis da ABNT NBR ISO 9001, sem alegar certificação ou conformidade integral antes de avaliação formal.
+
+Este complemento prevalece sobre requisitos anteriores incompatíveis; ver documentos específicos de Supervisor, dossiês, riscos e gestão da qualidade.
