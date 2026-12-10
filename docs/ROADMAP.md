@@ -93,3 +93,23 @@
 ## Regra de avanço
 
 Não avançar de fase se os critérios da fase anterior não forem demonstrados. Não integrar a aplicações de produção antes de validar impacto, privacidade, compatibilidade e comportamento de falha.
+
+
+## Atualização do roadmap — 2026-12-10
+
+A arquitetura e as fases passam a considerar três componentes: Runtime, Supervisor e Manager. **Diagnostics Manager e Diagnostics Server são o mesmo componente central**, planejado para etapa posterior; não é um quarto componente.
+
+Diretriz aceita conceitualmente: Supervisor iniciado junto com a aplicação no modo completo, com comportamento adaptativo para reduzir trabalho secundário sem desativar recepção e preservação essenciais.
+
+A autoproteção deve incluir persistência incremental no Runtime, cópia independente no Supervisor, confirmação após persistência, integridade, reconciliação, recuperação, filas limitadas e política explícita de falta de espaço.
+
+O fluxo de dados proposto é:
+- priorizar o encaminhamento de ocorrências graves/fatais ao Manager quando configurado e disponível;
+- fechar e compactar segmentos diariamente (ZIP como hipótese);
+- encaminhar os pacotes restantes em lote periódico, inicialmente pensado como mensal;
+- manter pendências localmente enquanto Manager estiver indisponível ou não implantado;
+- excluir arquivos locais temporários somente após confirmação verificável de validação e armazenamento pelo Manager.
+
+Próximas provas técnicas devem incluir persistência redundante, falha de Runtime/Supervisor, perda de IPC, corrupção/truncamento, compactação interrompida, reenvio idempotente, confirmação perdida e validação de que nenhuma cópia local é apagada antes da confirmação central. Protocolo, autenticação, autorização, criptografia, política de envio e retenção permanecem pendentes.
+
+O teto de 10 MB é do pacote distribuído Runtime + Supervisor + dependências próprias; logs e ZIPs de execução têm orçamento de armazenamento separado.
