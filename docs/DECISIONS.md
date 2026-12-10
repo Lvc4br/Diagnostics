@@ -155,3 +155,42 @@ A confirmação deve significar mais do que uma resposta HTTP positiva ou recebi
 Após exclusão do conteúdo local, pode permanecer um recibo mínimo de entrega/exclusão, sem o conteúdo diagnóstico, contendo IDs, hashes, identificador do backup e resultado, para evitar reenvio desnecessário e permitir auditoria.
 
 **Precedência:** esta decisão substitui qualquer formulação anterior que permita excluir arquivos locais após simples confirmação de recebimento, validação ou armazenamento sem confirmação explícita de backup concluído e verificável.
+
+
+---
+
+## 5. Complemento de decisões — Supervisor, dossiês e qualidade (10/12/2026)
+
+### 5.1 Diretrizes aceitas conceitualmente
+
+- Supervisor como processo independente iniciado junto com a aplicação, sem serviço permanente do Windows na primeira versão.
+- Falha do Supervisor isolada: não derrubar nem bloquear a aplicação; Runtime mantém persistência própria.
+- Recuperação/reconciliação silenciosas, em segundo plano, limitadas por recursos e retomáveis.
+- Estado de proteção baseado em evidências, com NORMAL, DEGRADADO, CRÍTICO e DESCONHECIDO, incluído nos dossiês.
+- Dossiês em representação binária compacta como direção; binário não equivale a criptografia.
+- Modelo híbrido de interpretação: códigos compactos, versão do catálogo e metadados essenciais no pacote; catálogo completo protegido e versionado no Manager.
+- Catálogo inicial de códigos numéricos de falhas proposto, com códigos permanentes e IDs individuais separados para eventos/ocorrências.
+- Riscos de ponta a ponta registrados em catálogo próprio.
+- Qualidade e rastreabilidade cobrindo todo o ciclo de vida, buscando alinhamento aos requisitos aplicáveis da ABNT NBR ISO 9001.
+
+### 5.2 Regras que não podem ser enfraquecidas
+
+- Falha do Diagnostics não deve se propagar automaticamente à aplicação.
+- Nenhum estado pode ser declarado NORMAL sem evidência suficiente.
+- Nenhum evento sensível pode ser incluído fora da allowlist e sanitização.
+- Recuperação e transmissão não podem consumir recursos sem limites.
+- Nenhuma cópia local protegida pode ser excluída sem autorização verificável do Manager após persistência e backup central íntegro/recuperável.
+- Não prometer ausência absoluta de falhas ou impacto zero.
+
+### 5.3 Decisões ainda pendentes
+
+- Supervisor por aplicação ou compartilhado.
+- Formato de serialização binária e compactação.
+- Algoritmos criptográficos, assinatura, gestão e rotação de chaves.
+- Esquema e manifesto versionados.
+- Semântica final e severidade dos códigos de falha.
+- Cotas, reserva de emergência e retenção.
+- Escalas de probabilidade/impacto e aceitação de risco.
+- Edição vigente e mapeamento formal da ABNT NBR ISO 9001.
+
+Consulte SUPERVISOR.md, DOSSIER_FORMAT.md, RISK_REGISTER.md e QUALITY_MANAGEMENT.md. Este complemento prevalece sobre itens anteriores incompatíveis.
