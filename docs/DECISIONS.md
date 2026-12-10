@@ -126,3 +126,32 @@ O teto de 10 MB continua aplicável ao pacote executável Diagnostics (Runtime +
 
 
 **Precedência:** as seções 8.1–8.5 deste registro atualizam e substituem formulações anteriores conflitantes, inclusive o status anterior de D-004 e a regra de encaminhamento exclusivamente manual. A transmissão ao Manager é uma direção de produto aceita; seus mecanismos e autorização continuam pendentes.
+
+
+## 8.6 Exclusão local condicionada a backup central confirmado — decisão aprovada
+
+**Decisão:** nenhum dossiê de emergência, pacote ZIP ou segmento local correspondente pode ser excluído somente por ter sido transmitido, recebido ou importado. A exclusão exige uma autorização explícita, verificável e individual do Diagnostics Manager, confirmando que o conteúdo foi validado, armazenado de forma durável e incluído em backup concluído e verificável.
+
+A confirmação do Manager deve estar vinculada, no mínimo, a:
+- ID único do dossiê/pacote;
+- hash do conteúdo e versão do esquema;
+- resultado da validação de integridade;
+- confirmação de persistência central;
+- identificador e estado do backup;
+- confirmação de que o backup é verificável/recuperável;
+- data/hora e identidade autenticável do Manager.
+
+**Comportamento obrigatório:**
+- sem confirmação, manter a cópia local;
+- Manager offline ou inexistente: manter pendente;
+- falha, interrupção ou resposta perdida: manter pendente e permitir reenvio idempotente;
+- backup incompleto, inválido ou não verificável: não autorizar exclusão;
+- confirmação ausente, inválida ou referente a outro ID/hash: não autorizar exclusão;
+- excluir somente a cópia exata coberta pela confirmação;
+- registrar o resultado da exclusão e reconciliar falhas de limpeza após reinício.
+
+A confirmação deve significar mais do que uma resposta HTTP positiva ou recebimento em memória. A política de backup central (quantidade de cópias, destinos, periodicidade, retenção e testes de restauração) ainda será definida, mas a existência de backup concluído e verificável é condição obrigatória para a luz verde.
+
+Após exclusão do conteúdo local, pode permanecer um recibo mínimo de entrega/exclusão, sem o conteúdo diagnóstico, contendo IDs, hashes, identificador do backup e resultado, para evitar reenvio desnecessário e permitir auditoria.
+
+**Precedência:** esta decisão substitui qualquer formulação anterior que permita excluir arquivos locais após simples confirmação de recebimento, validação ou armazenamento sem confirmação explícita de backup concluído e verificável.
