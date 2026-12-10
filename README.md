@@ -6,69 +6,50 @@ O objetivo é reconstruir tecnicamente o que aconteceu durante a execução de u
 
 ## Componentes
 
-- **Diagnostics Runtime:** primeira etapa. Componente leve, local e sem interface, incorporado ou distribuído junto aos executáveis monitorados.
-- **Diagnostics Manager:** etapa futura. Ferramenta para importar, analisar e reconstruir relatórios produzidos pelo Runtime.
+- **Diagnostics Runtime:** componente local distribuído com a aplicação monitorada. Registra eventos, aplica allowlist/sanitização e mantém persistência local.
+- **Diagnostics Supervisor:** processo independente que recebe eventos por IPC, mantém cópia persistida, monitora saúde e apoia recuperação/reconciliação.
+- **Diagnostics Manager (Server):** componente central futuro para recepção, validação, armazenamento, backup, organização, correlação e análise. Manager e Server são o mesmo componente.
 
-Os dois componentes pertencem a este único repositório e produto.
+Runtime e Supervisor devem operar localmente sem depender da disponibilidade do Manager. A falha do Supervisor não deve bloquear nem encerrar a aplicação monitorada; o Runtime mantém persistência própria e o estado de proteção passa a refletir a degradação.
 
 ## Princípios
 
-- Funcionamento local e offline.
-- Sem telemetria ou envio automático.
-- Captura seletiva e baixo impacto na aplicação.
-- Privacidade por padrão e coleta mínima.
-- Registro correlacionado de tarefas, operações, dependências e eventos.
-- Preservação prioritária de ocorrências fatais.
-- Armazenamento local com retenção configurável.
-- Formato de relatório independente da linguagem de implementação.
-- Compatibilidade-alvo Windows 7 ou posterior, x86 e x64.
+- Funcionamento local e offline-capable.
+- Sem telemetria para terceiros.
+- Transmissão futura somente ao Manager configurado/autorizado, sob protocolo e política ainda pendentes.
+- Captura seletiva, allowlist, sanitização e baixo impacto.
+- Privacidade por padrão; não coletar dados pessoais, credenciais ou conteúdo de engenharia.
+- Rastreabilidade de tarefas, operações, dependências, eventos, falhas e recuperação.
+- Preservação prioritária de ocorrências graves/fatais.
+- Recuperação em segundo plano, limitada por recursos e sem bloquear a aplicação.
+- Estado de proteção baseado em evidências, com NORMAL, DEGRADADO, CRÍTICO e DESCONHECIDO.
+- Dossiês diários e de emergência são fluxos diferentes e correlacionados.
+- Exclusão local somente após autorização verificável do Manager confirmando persistência e backup central íntegro/recuperável.
 
 ## Limites iniciais de distribuição
 
 - Runtime incorporado: meta de até 5 MB.
 - Pacote completo Diagnostics (Runtime + Supervisor + dependências próprias): teto de 10 MB.
-- Acréscimo no executável/pacote consumidor: medido separadamente em cada integração.
+- Acréscimo no consumidor medido separadamente.
+- Windows 7+ e x86/x64 são alvos definidos, ainda sujeitos a validação em ambientes reais.
 
-Os limites ainda precisam ser comprovados por builds e benchmarks nas arquiteturas e sistemas-alvo. Consulte a especificação e o registro de decisões para detalhes e pendências.
+Os limites precisam ser comprovados por builds e benchmarks. Logs, dossiês e dados gerados em execução ficam fora do teto de 10 MB e precisam de cotas próprias.
 
-## Estado do projeto
+## Qualidade
 
-Fundação documental e decisões iniciais de plataforma/tamanho registradas. A implementação ainda não foi iniciada; a próxima etapa é realizar provas técnicas comparáveis antes de fixar a arquitetura de implementação.
+O desenvolvimento deverá manter rastreabilidade entre requisitos, riscos, decisões, alterações, testes e evidências, buscando alinhamento aos requisitos aplicáveis da ABNT NBR ISO 9001. A edição vigente e sua aplicabilidade devem ser confirmadas por documentação oficial. Não se declara certificação ou conformidade integral nesta etapa.
 
 ## Documentação
 
-- [Relatório de trabalho — 2026-12-10](docs/REPORT_2026-12-10.md)
-- [Especificação](docs/SPECIFICATION.md)
-- [Arquitetura](docs/ARCHITECTURE.md)
-- [Registro de decisões](docs/DECISIONS.md)
-- [Plano de desenvolvimento](docs/ROADMAP.md)
+- [Relatório inicial — 2026-12-10](docs/REPORT_2026-12-10.md)
+- [Relatório Supervisor, dossiês e qualidade — 2026-12-10](docs/REPORT_2026-12-10_SUPERVISOR.md)
+- [Arquitetura do Supervisor](docs/SUPERVISOR.md)
+- [Formato dos dossiês binários](docs/DOSSIER_FORMAT.md)
+- [Registro de riscos](docs/RISK_REGISTER.md)
+- [Gestão da qualidade](docs/QUALITY_MANAGEMENT.md)
+- [Plano de identificação do Manager](docs/MANAGER_IDENTIFICATION.md)
 - [Segurança e privacidade](SECURITY.md)
 
+## Estado do projeto
 
-## Atualização arquitetural — 2026-12-10
-
-A nomenclatura e o fluxo foram esclarecidos:
-
-- **Diagnostics Runtime:** componente local distribuído com o executável monitorado; registra, persiste, compacta e gerencia pendências.
-- **Diagnostics Supervisor:** processo independente; recebe eventos continuamente, mantém cópia persistida e detecta encerramentos inesperados.
-- **Diagnostics Manager (Server):** são o mesmo componente central, planejado para etapa futura e administrado pelo responsável do produto. “Server” descreve a função central do Manager; não é um quarto componente.
-
-O Runtime e o Supervisor devem funcionar sem depender da disponibilidade do Manager. Ocorrências graves terão prioridade de encaminhamento quando o Manager estiver configurado e disponível. Os registros locais serão fechados em segmentos diários e compactados; a ideia atual é enviar os pacotes diários em lote mensal. Arquivos locais só poderão ser removidos após confirmação verificável de que o Manager validou e armazenou os dados.
-
-A arquitetura adota persistência redundante Runtime/Supervisor, integridade, reconciliação e recuperação. O Supervisor terá proteção essencial ativa no modo completo e comportamento adaptativo para reduzir trabalho secundário quando ocioso. Formato, protocolo, autenticação, autorização, retenção e benchmarks continuam pendentes.
-
-O teto de 10 MB refere-se ao pacote distribuído Runtime + Supervisor + dependências próprias, não aos arquivos de log e pacotes ZIP gerados durante a execução.
-
-
-**Precedência documental:** esta atualização substitui a formulação anterior de “sem envio automático”. O produto não fará telemetria para terceiros; a entrega de diagnósticos ao Manager configurado seguirá a política de transmissão, autorização e segurança que ainda será definida.
-
-
-## Regra de exclusão após backup confirmado
-
-Dossiês de emergência e pacotes locais **não podem ser excluídos apenas porque foram enviados ou recebidos**. A exclusão só é autorizada após o Diagnostics Manager confirmar explicitamente, para cada dossiê/pacote, que:
-
-1. recebeu e validou o conteúdo e sua integridade;
-2. persistiu os dados no armazenamento central; e
-3. concluiu um backup válido e verificável, com capacidade de recuperação.
-
-A autorização deve ser verificável e vinculada ao ID e hash exatos do conteúdo, além da identificação do backup. Sem confirmação válida — inclusive em caso de Manager offline, falha, resposta perdida, divergência ou backup incompleto — a cópia local permanece preservada. Um recibo mínimo de entrega pode permanecer após a exclusão do conteúdo para evitar reenvios e permitir auditoria.
+Fundação documental em evolução. Runtime, Supervisor e Manager ainda não foram implementados. As decisões técnicas pendentes devem ser validadas por provas de conceito, benchmarks e testes de falha antes de serem tratadas como decisões de implementação.
