@@ -113,3 +113,6 @@ O fluxo de dados proposto é:
 Próximas provas técnicas devem incluir persistência redundante, falha de Runtime/Supervisor, perda de IPC, corrupção/truncamento, compactação interrompida, reenvio idempotente, confirmação perdida e validação de que nenhuma cópia local é apagada antes da confirmação central. Protocolo, autenticação, autorização, criptografia, política de envio e retenção permanecem pendentes.
 
 O teto de 10 MB é do pacote distribuído Runtime + Supervisor + dependências próprias; logs e ZIPs de execução têm orçamento de armazenamento separado.
+
+
+**Precedência:** esta atualização arquitetural complementa e prevalece sobre itens anteriores que tratem o Supervisor como decisão em aberto ou descrevam o Manager exclusivamente como importador manual. A implementação do Manager continua em fase futura.
