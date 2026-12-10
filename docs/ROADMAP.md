@@ -162,3 +162,29 @@ O registro de riscos cobre aplicação/Runtime, IPC, Supervisor, armazenamento/r
 - [ ] Executar provas técnicas, testes de falha e benchmarks reais.
 
 A documentação específica desta atualização prevalece sobre itens anteriores incompatíveis.
+
+
+## Atualização — definição do Runtime residente (10/12/2026)
+
+### Diretrizes aprovadas
+- [x] Definir Diagnostics como sistema técnico de gerenciamento de logs e falhas, administrado pelo responsável técnico, não pelos engenheiros.
+- [x] Definir Runtime como biblioteca/SDK incorporável à aplicação, sem GUI própria.
+- [x] Definir ABI C como direção de integração e C/C++ como direção inicial da prova de conceito.
+- [x] Definir Runtime e Supervisor como componentes invisíveis e sem controles para o usuário final.
+- [x] Definir que erros comuns seguem a interface normal da aplicação hospedeira.
+- [x] Definir que ocorrências FATAL são preservadas e notificadas automaticamente, sem interação do usuário.
+- [x] Reafirmar que o Diagnostics observa e registra, mas não controla, corrige ou gerencia a aplicação.
+- [x] Definir a meta de tamanho da biblioteca como até 10 MB, sujeita a medição e reconciliação com o orçamento do pacote completo.
+
+### Próxima etapa — avaliação técnica, ainda não iniciada
+- [ ] Comparar C e C++ para implementação e ABI pública.
+- [ ] Comparar toolchains, compiladores e suporte real a Windows 7, x86 e x64.
+- [ ] Comparar bibliotecas/dependências com impacto de tamanho, licença, manutenção e segurança.
+- [ ] Definir fronteira entre biblioteca Runtime e processo Supervisor sem criar um processo Runtime adicional.
+- [ ] Definir API pública, ciclo de vida, callbacks e contrato de eventos.
+- [ ] Comparar mecanismos IPC e persistência.
+- [ ] Reconciliar tamanho do Runtime SDK, acréscimo por aplicação, Supervisor e pacote total.
+- [ ] Criar prova de conceito mínima e medir consumo, latência, estabilidade e tamanho.
+- [ ] Testar falha fatal, falha do Diagnostics, desconexão do Supervisor e execução sem internet.
+
+Nenhuma linguagem de implementação, biblioteca de terceiros, IPC, formato de armazenamento ou estrutura física de pastas está aprovada nesta etapa.
