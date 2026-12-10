@@ -131,3 +131,23 @@ A documentação anterior também registra meta de 5 MB para Runtime e teto de 1
 ## 10. Próxima etapa
 
 Comparar linguagens, toolchains e bibliotecas com uma matriz comum: Windows 7+, x86/x64, tamanho, memória, CPU, latência, segurança, manutenção, licença, facilidade de integração e comportamento em falhas. Só depois definir a estrutura física do projeto e criar a prova de conceito.
+
+## Atualização — decisão de linguagem e orçamento do Runtime (10/12/2026)
+
+### Decisão aprovada
+- O Runtime utilizará **C e C++**.
+- A **ABI C permanece como interface pública** para integração com aplicações de diferentes linguagens.
+- A divisão de responsabilidades entre módulos C e C++ ainda será definida; não foi estabelecido que toda a implementação será predominantemente C ou predominantemente C++.
+- Exceções C++ não podem atravessar a ABI C. Tipos, tamanhos, propriedade de memória, erros e versionamento da interface devem ser explícitos.
+- A versão interna do Runtime deve ser independente da versão da aplicação hospedeira, desde que a ABI permaneça compatível.
+
+### Tamanho e medição
+A diretriz atual é trabalhar para que a biblioteca Runtime tenha até **10 MB**. Esse é um objetivo de engenharia a comprovar, não um resultado já medido. Devem ser registrados separadamente: tamanho do artefato Runtime, acréscimo real por aplicação, tamanho do Supervisor e pacote completo. Metas anteriores de 5 MB para Runtime e 10 MB para pacote completo entram em reconciliação formal. Nenhuma função essencial de segurança, privacidade, persistência ou preservação será removida apenas para atingir o limite.
+
+### Toolchains em avaliação
+MinGW-w64/GCC, MSVC e Clang/LLVM foram comparados conceitualmente. Nenhum foi escolhido oficialmente. A hipótese MinGW-w64/GCC principal, MSVC para validação cruzada e Clang complementar permanece proposta, sujeita a builds equivalentes, avaliação de CRT e testes reais no Windows 7, x86 e x64.
+
+### Otimização e prova
+Serão avaliados otimização para tamanho, eliminação de código não utilizado, remoção de símbolos de distribuição (mantendo símbolos separados), redução de dependências e controle do runtime C/C++. A comparação deve incluir tamanho instalado e dependências, não apenas o tamanho comprimido do arquivo. Medir também memória, CPU, latência, inicialização e impacto no consumidor.
+
+A não interferência continua sendo objetivo a demonstrar por testes; não se promete impacto zero nem compatibilidade não testada.
