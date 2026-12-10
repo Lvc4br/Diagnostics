@@ -1,6 +1,6 @@
 # Especificação do Diagnostics
 
-**Status:** especificação em consolidação. Requisitos confirmados estão separados de decisões técnicas pendentes.
+**Status:** requisitos e limites iniciais consolidados; arquitetura e escolhas de implementação ainda dependem de provas técnicas.
 
 ## 1. Objetivo
 
@@ -120,13 +120,29 @@ Requisitos:
 
 JSONL por sessão é uma opção inicial para avaliação por simplicidade e escrita incremental. SQLite pode ser considerado para o Manager. A escolha final do formato e a política de integridade ainda precisam ser validadas.
 
-## 7. Impacto e tamanho
+## 7. Compatibilidade e tamanho
 
-O Runtime deve ter baixo consumo de CPU, memória, disco e tempo de inicialização. A meta discutida é acréscimo de até 10 MB, mas falta definir formalmente se esse limite se aplica à biblioteca, ao conjunto Runtime + Supervisor, ao instalador ou ao incremento final do pacote do executável.
+### 7.1 Plataforma-alvo confirmada
 
-O caminho rápido deve validar/sanitizar, atribuir IDs, enfileirar e retornar. Escrita em disco, compressão e operações custosas não devem bloquear a thread principal. A fila precisa ser limitada, com política explícita de degradação e descarte controlado.
+- **Sistema operacional mínimo:** Windows 7; versões posteriores também fazem parte do alvo.
+- **Arquiteturas:** x86 e x64.
+- **Paridade funcional:** as duas arquiteturas devem ter acesso completo às funcionalidades do Runtime; não está prevista uma edição x86 deliberadamente reduzida.
 
-O limite de tamanho só será considerado atendido após benchmark de builds reais e comparação do executável com e sem Diagnostics.
+Essa é a plataforma-alvo do produto, não uma declaração de compatibilidade já comprovada. Dependências, APIs, compiladores, bibliotecas e empacotamento devem ser escolhidos após testes reais em cada combinação suportada. A compatibilidade de versões específicas do Windows e seus pré-requisitos deverá ser documentada com evidências.
+
+### 7.2 Orçamento de tamanho aprovado
+
+- **Runtime incorporado:** meta de até **5 MB**.
+- **Pacote completo Diagnostics:** teto de **10 MB**, incluindo Runtime, Supervisor e dependências próprias necessárias à distribuição.
+- **Acréscimo por consumidor:** medir separadamente a diferença real no executável/pacote de cada aplicação antes e depois da integração.
+
+O acréscimo por consumidor é uma métrica de integração, não um terceiro pacote a somar aos 10 MB. Dependências já fornecidas pela aplicação hospedeira devem ser identificadas para evitar dupla contagem.
+
+Toda medição deve registrar sistema, arquitetura, configuração de build, método de empacotamento e componentes incluídos. Os limites serão verificados com builds reais; não se presume que estejam atendidos antes dos benchmarks.
+
+### 7.3 Desempenho
+
+O Runtime deve ter baixo consumo de CPU, memória, disco e tempo de inicialização. O caminho rápido deve validar/sanitizar, atribuir IDs, enfileirar e retornar. Escrita em disco, compressão e operações custosas não devem bloquear a thread principal. A fila precisa ser limitada, com política explícita de degradação e descarte controlado.
 
 ## 8. API preliminar
 
@@ -162,7 +178,7 @@ A API deve ser pequena, documentada, estável e não permitir que o Runtime cont
 - não bloqueia o fluxo principal durante persistência normal;
 - demonstra comportamento definido em falhas simuladas;
 - mede consumo e incremento real de tamanho;
-- passa testes de compatibilidade nas versões de Windows e arquiteturas que forem aprovadas.
+- passa testes de compatibilidade nas versões de Windows e arquiteturas aprovadas.
 
 ## 10. Decisões ainda abertas
 

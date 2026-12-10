@@ -21,13 +21,23 @@ Os dois componentes pertencem a este único repositório e produto.
 - Preservação prioritária de ocorrências fatais.
 - Armazenamento local com retenção configurável.
 - Formato de relatório independente da linguagem de implementação.
+- Compatibilidade-alvo Windows 7 ou posterior, x86 e x64.
+
+## Limites iniciais de distribuição
+
+- Runtime incorporado: meta de até 5 MB.
+- Pacote completo Diagnostics (Runtime + Supervisor + dependências próprias): teto de 10 MB.
+- Acréscimo no executável/pacote consumidor: medido separadamente em cada integração.
+
+Os limites ainda precisam ser comprovados por builds e benchmarks nas arquiteturas e sistemas-alvo. Consulte a especificação e o registro de decisões para detalhes e pendências.
 
 ## Estado do projeto
 
-Em fase de especificação e planejamento técnico. A implementação ainda não foi iniciada. Decisões pendentes estão identificadas na documentação e não devem ser tratadas como aprovadas.
+Fundação documental e decisões iniciais de plataforma/tamanho registradas. A implementação ainda não foi iniciada; a próxima etapa é realizar provas técnicas comparáveis antes de fixar a arquitetura de implementação.
 
 ## Documentação
 
+- [Relatório de trabalho — 2026-12-10](docs/REPORT_2026-12-10.md)
 - [Especificação](docs/SPECIFICATION.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Registro de decisões](docs/DECISIONS.md)

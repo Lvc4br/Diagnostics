@@ -1,31 +1,34 @@
 # Plano de desenvolvimento — Diagnostics
 
-**Estado atual:** planejamento e especificação. Nenhuma implementação do Runtime ou Manager foi iniciada.
+**Estado atual:** Fase 0 concluída quanto à definição de escopo, plataforma-alvo e orçamento de tamanho. Implementação do Runtime e Manager ainda não iniciada.
 
 ## Fase 0 — Fundação e especificação
 
 - [x] Criar repositório único Diagnostics.
 - [x] Definir Runtime como primeira entrega e Manager como etapa futura.
 - [x] Consolidar objetivo, rastreabilidade, privacidade e requisitos de falha fatal.
-- [ ] Aprovar Windows mínimo e arquiteturas.
-- [ ] Fechar definição mensurável do limite de 10 MB.
+- [x] Aprovar Windows 7 ou posterior como plataforma-alvo.
+- [x] Aprovar x86 + x64 com paridade funcional.
+- [x] Definir meta de até 5 MB para Runtime e teto de 10 MB para o pacote completo.
+- [x] Definir medição separada do acréscimo em cada aplicação consumidora.
 - [ ] Decidir política do Supervisor.
 - [ ] Decidir linguagens, persistência e IPC.
 - [ ] Definir contrato versionado do relatório.
-- [ ] Definir matriz de compatibilidade e critérios de aceite.
+- [ ] Definir matriz de compatibilidade detalhada e critérios quantitativos de aceite.
 
-**Saída:** especificação técnica aprovada, com decisões rastreadas.
+**Saída:** requisitos-base e limites registrados; decisões de implementação restantes claramente identificadas.
 
-## Fase 1 — Provas técnicas (sem integração em produção)
+## Fase 1 — Provas técnicas (próxima etapa)
 
 - comparar implementações mínimas de Core;
 - medir memória, CPU, latência e tamanho;
 - testar fila limitada e persistência incremental;
 - simular encerramento do processo, falha de escrita e desconexão IPC;
 - testar sanitização e allowlist;
-- validar compatibilidade nos sistemas operacionais e arquiteturas aprovados.
+- validar Windows 7+ em x86 e x64, registrando limitações e pré-requisitos;
+- medir Runtime isolado, pacote completo e incremento nos consumidores em separado.
 
-**Saída:** relatório comparativo e arquitetura selecionada com evidências.
+**Saída:** relatório comparativo e arquitetura selecionada com evidências, incluindo conformidade ou desvio dos orçamentos de tamanho.
 
 ## Fase 2 — Diagnostics Runtime mínimo
 
@@ -53,16 +56,17 @@
 
 **Saída:** relatório de limites conhecidos e evidências de preservação.
 
-## Fase 4 — Integração piloto no CIO/Ponte
+## Fase 4 — Integração piloto em consumidores
 
-- adapter específico do CIO;
+- adapter específico do primeiro consumidor aprovado (CIO/Ponte é o candidato inicial);
 - instrumentar tarefas, atividades, operações e dependências selecionadas;
 - validar que nenhuma informação de engenharia ou dado pessoal é registrado;
 - comparar desempenho e tamanho do executável com e sem Diagnostics;
 - validar comportamento sem internet;
-- revisar logs com casos reais anonimizados.
+- revisar logs com casos reais anonimizados;
+- planejar integração independente no GED quando o Runtime estiver validado.
 
-**Saída:** piloto controlado e documentação de integração.
+**Saída:** piloto controlado e documentação de integração, sem dependência do código de negócio de um consumidor específico.
 
 ## Fase 5 — Estabilização do Runtime
 
@@ -88,4 +92,4 @@
 
 ## Regra de avanço
 
-Não avançar de fase se os critérios da fase anterior não forem demonstrados. Não integrar ao CIO antes de validar impacto, privacidade, compatibilidade e comportamento de falha.
+Não avançar de fase se os critérios da fase anterior não forem demonstrados. Não integrar a aplicações de produção antes de validar impacto, privacidade, compatibilidade e comportamento de falha.

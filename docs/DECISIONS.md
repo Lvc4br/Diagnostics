@@ -20,6 +20,21 @@ Este documento diferencia requisitos confirmados, direções preferidas e decis�
 | Diagnóstico preventivo | Permitido se leve e sem coleta de dados pessoais |
 | Falhas fatais | Prioridade máxima de preservação |
 | Instrumentação | Seletiva; Runtime observa e não controla a aplicação |
+| Windows mínimo | Windows 7 em diante |
+| Arquiteturas | x86 e x64, ambas com acesso completo às funcionalidades |
+| Meta de tamanho do Runtime | Até 5 MB |
+| Teto do pacote Diagnostics | Até 10 MB para Runtime + Supervisor + dependências próprias |
+| Medição por consumidor | Registrar separadamente o acréscimo real no executável/pacote de cada aplicação integrada |
+
+### 1.1 Interpretação dos limites de tamanho
+
+Os limites são critérios de engenharia a validar por builds e benchmarks, não uma garantia antecipada:
+
+- **Runtime incorporado:** meta de até 5 MB.
+- **Pacote completo do Diagnostics:** teto de 10 MB, considerando Runtime, Supervisor e dependências próprias necessárias à distribuição.
+- **Acréscimo no consumidor:** medido separadamente antes/depois da integração em cada aplicação (por exemplo, CIO e GED). Não deve ser somado novamente ao pacote do Diagnostics nem mascarado por dependências que a aplicação já distribui.
+- Os relatórios de medição devem declarar plataforma, arquitetura, configuração de build, compressão/empacotamento e o que foi incluído no cálculo.
+- Caso um protótipo ultrapasse os limites, registrar a diferença e investigar otimizações; não declarar conformidade sem medição reproduzível.
 
 ## 2. Direções preferidas, ainda sujeitas à validação
 
@@ -43,9 +58,6 @@ Named Pipes é a primeira opção a investigar. TCP localhost, arquivos de sinal
 
 | ID | Questão | Opções / impacto |
 |---|---|---|
-| D-001 | Windows mínimo | Windows 7, 8.1, 10 ou 11; afeta linguagem, APIs, build e testes |
-| D-002 | Arquiteturas | x64 apenas ou x86 + x64; afeta distribuição e tamanho |
-| D-003 | Limite de 10 MB | Definir se mede biblioteca, Runtime + Supervisor, instalador ou incremento do pacote final |
 | D-004 | Supervisor | Obrigatório ou opcional; impacto direto na detecção de falhas fatais e no consumo |
 | D-005 | Linguagens | Python, Rust, C#/.NET AOT ou combinação; requer protótipos comparáveis |
 | D-006 | Persistência Runtime | JSONL, SQLite ou outra; avaliar integridade, recuperação e desempenho |
@@ -64,3 +76,7 @@ Para cada questão pendente:
 5. só então implementar a parte dependente.
 
 Não alterar este registro para “aprovado” sem decisão explícita do responsável.
+
+## 5. Histórico
+
+- **2026-12-10:** aprovados Windows 7 ou posterior, x86 + x64 com funcionalidades completas, meta de até 5 MB para Runtime, teto de 10 MB para o pacote completo e medição separada do acréscimo em cada aplicação consumidora.
