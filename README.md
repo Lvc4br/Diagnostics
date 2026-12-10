@@ -1,46 +1,52 @@
 # Diagnostics
 
-Sistema independente de diagnóstico, rastreabilidade e preservação de falhas em aplicações.
+Sistema independente de gerenciamento técnico de logs, rastreabilidade, diagnóstico e preservação de falhas.
 
-O objetivo é reconstruir tecnicamente o que aconteceu durante a execução de uma aplicação: tarefas, atividades, operações, dependências, eventos, falhas, consequências e recuperação.
+O Diagnostics observa eventos autorizados dentro das aplicações, registra evidências e ajuda o responsável técnico a reconstruir tarefas, operações, dependências, falhas e recuperação. **Não controla, corrige ou administra as aplicações.**
+
+Metáfora informal do produto: “um parasita que fica nas aplicações, sem afetá-las e sem cuidar delas”. Em termos técnicos: componente residente de observabilidade passiva, com coleta seletiva, limites e isolamento.
 
 ## Componentes
 
-- **Diagnostics Runtime:** componente local distribuído com a aplicação monitorada. Registra eventos, aplica allowlist/sanitização e mantém persistência local.
-- **Diagnostics Supervisor:** processo independente que recebe eventos por IPC, mantém cópia persistida, monitora saúde e apoia recuperação/reconciliação.
-- **Diagnostics Manager (Server):** componente central futuro para recepção, validação, armazenamento, backup, organização, correlação e análise. Manager e Server são o mesmo componente.
+- **Diagnostics Runtime:** biblioteca/SDK incorporável à aplicação, sem interface própria. Captura, classifica, sanitiza, correlaciona e persiste eventos localmente.
+- **Diagnostics Supervisor:** processo independente e invisível ao usuário final. Recebe eventos por IPC, mantém cópia persistida, verifica integridade e apoia recuperação.
+- **Diagnostics Manager (Server):** central futura de administração e investigação técnica. Manager e Server são o mesmo componente.
 
-Runtime e Supervisor devem operar localmente sem depender da disponibilidade do Manager. A falha do Supervisor não deve bloquear nem encerrar a aplicação monitorada; o Runtime mantém persistência própria e o estado de proteção passa a refletir a degradação.
+Runtime e Supervisor não oferecem GUI, menus, configurações ou controles para funcionários. O Manager é o ambiente de gestão do responsável técnico.
+
+## Interação e notificações
+
+- Erros comuns seguem a interface normal da aplicação hospedeira. Qualquer pergunta ao usuário sobre notificar um erro comum pertence à aplicação, não ao Runtime.
+- Ocorrências FATAL são preservadas e notificadas tecnicamente de forma automática, sem depender de intervenção do usuário.
+- A automação respeita allowlist, sanitização e privacidade.
 
 ## Princípios
 
 - Funcionamento local e offline-capable.
 - Sem telemetria para terceiros.
-- Transmissão futura somente ao Manager configurado/autorizado, sob protocolo e política ainda pendentes.
-- Captura seletiva, allowlist, sanitização e baixo impacto.
+- Transmissão futura apenas ao Manager configurado/autorizado.
 - Privacidade por padrão; não coletar dados pessoais, credenciais ou conteúdo de engenharia.
-- Rastreabilidade de tarefas, operações, dependências, eventos, falhas e recuperação.
-- Preservação prioritária de ocorrências graves/fatais.
-- Recuperação em segundo plano, limitada por recursos e sem bloquear a aplicação.
-- Estado de proteção baseado em evidências, com NORMAL, DEGRADADO, CRÍTICO e DESCONHECIDO.
+- Instrumentação seletiva; não capturar teclas, cliques, tela ou atividade indiscriminada.
+- O Diagnostics observa; não controla, corrige, encerra ou reinicia a aplicação.
+- Persistência incremental no Runtime e cópia independente no Supervisor.
+- Falha do Diagnostics não deve automaticamente bloquear ou encerrar a aplicação.
 - Dossiês diários e de emergência são fluxos diferentes e correlacionados.
 - Exclusão local somente após autorização verificável do Manager confirmando persistência e backup central íntegro/recuperável.
 
-## Limites iniciais de distribuição
+## Plataforma e tamanho
 
-- Runtime incorporado: meta de até 5 MB.
-- Pacote completo Diagnostics (Runtime + Supervisor + dependências próprias): teto de 10 MB.
-- Acréscimo no consumidor medido separadamente.
-- Windows 7+ e x86/x64 são alvos definidos, ainda sujeitos a validação em ambientes reais.
+- Windows 7+ como alvo, x86 e x64 com paridade funcional, sujeitos a validação real.
+- ABI C aprovada como direção de integração do Runtime; C/C++ é a direção inicial da prova de conceito.
+- Meta comunicada para a biblioteca Runtime: até 10 MB.
+- Metas anteriores de 5 MB para Runtime e 10 MB para o pacote completo precisam ser reconciliadas por medições separadas.
+- Acréscimo por aplicação, Supervisor e pacote total serão medidos separadamente.
 
-Os limites precisam ser comprovados por builds e benchmarks. Logs, dossiês e dados gerados em execução ficam fora do teto de 10 MB e precisam de cotas próprias.
-
-## Qualidade
-
-O desenvolvimento deverá manter rastreabilidade entre requisitos, riscos, decisões, alterações, testes e evidências, buscando alinhamento aos requisitos aplicáveis da ABNT NBR ISO 9001. A edição vigente e sua aplicabilidade devem ser confirmadas por documentação oficial. Não se declara certificação ou conformidade integral nesta etapa.
+Tamanho, desempenho e compatibilidade só serão declarados após builds, benchmarks e testes reproduzíveis.
 
 ## Documentação
 
+- [Arquitetura do Runtime](docs/RUNTIME.md)
+- [Relatório Runtime — 2026-12-10](docs/REPORT_2026-12-10_RUNTIME.md)
 - [Relatório inicial — 2026-12-10](docs/REPORT_2026-12-10.md)
 - [Relatório Supervisor, dossiês e qualidade — 2026-12-10](docs/REPORT_2026-12-10_SUPERVISOR.md)
 - [Arquitetura do Supervisor](docs/SUPERVISOR.md)
@@ -48,8 +54,11 @@ O desenvolvimento deverá manter rastreabilidade entre requisitos, riscos, decis
 - [Registro de riscos](docs/RISK_REGISTER.md)
 - [Gestão da qualidade](docs/QUALITY_MANAGEMENT.md)
 - [Plano de identificação do Manager](docs/MANAGER_IDENTIFICATION.md)
+- [Decisões](docs/DECISIONS.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Especificação](docs/SPECIFICATION.md)
 - [Segurança e privacidade](SECURITY.md)
 
 ## Estado do projeto
 
-Fundação documental em evolução. Runtime, Supervisor e Manager ainda não foram implementados. As decisões técnicas pendentes devem ser validadas por provas de conceito, benchmarks e testes de falha antes de serem tratadas como decisões de implementação.
+Fundação documental e arquitetura conceitual em evolução. Runtime, Supervisor e Manager ainda não foram implementados. A próxima etapa será comparar linguagens, toolchains, bibliotecas e estrutura física do projeto antes de iniciar a implementação.
