@@ -188,3 +188,21 @@ A documentação específica desta atualização prevalece sobre itens anteriore
 - [ ] Testar falha fatal, falha do Diagnostics, desconexão do Supervisor e execução sem internet.
 
 Nenhuma linguagem de implementação, biblioteca de terceiros, IPC, formato de armazenamento ou estrutura física de pastas está aprovada nesta etapa.
+
+## Atualização — linguagem, toolchain e orçamento de tamanho (10/12/2026)
+
+### Etapa aprovada conceitualmente
+- [x] Adotar C e C++ para o Runtime.
+- [x] Manter ABI C pública e versionada.
+- [x] Definir até 10 MB como meta atual da biblioteca Runtime, sujeita a medição e reconciliação dos orçamentos.
+
+### Próxima etapa — ainda sem implementação de produção
+1. Definir divisão de responsabilidades entre C e C++.
+2. Comparar MinGW-w64/GCC, MSVC e Clang/LLVM com a mesma prova de conceito.
+3. Avaliar MSVCRT versus UCRT e toolsets compatíveis com Windows 7.
+4. Gerar builds x86 e x64 e testar Windows 7, 10 e 11.
+5. Medir DLL Runtime, acréscimo real por aplicação, Supervisor e pacote completo.
+6. Medir memória, CPU, latência, inicialização, dependências e estabilidade.
+7. Só então aprovar compilador, CRT, bibliotecas, linkagem e distribuição.
+
+A proposta GCC como principal, MSVC para validação e Clang como complemento permanece hipótese, não decisão. A meta de tamanho não autoriza retirar funções essenciais de segurança, privacidade ou preservação.
