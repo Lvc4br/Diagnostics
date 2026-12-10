@@ -281,3 +281,20 @@ A política operacional de backup do Manager — destinos, redundância física/
 Manter rastreabilidade entre requisitos, riscos, decisões, alterações, testes, evidências e versões liberadas. Compatibilidade, desempenho, preservação e ausência de impacto operacional inaceitável devem ser demonstrados por testes, não presumidos. O projeto buscará alinhamento aos requisitos aplicáveis da ABNT NBR ISO 9001, sem alegar certificação ou conformidade integral antes de avaliação formal.
 
 Este complemento prevalece sobre requisitos anteriores incompatíveis; ver documentos específicos de Supervisor, dossiês, riscos e gestão da qualidade.
+
+
+## 12. Modelo de interação e Runtime como biblioteca (10/12/2026)
+
+O Diagnostics é uma ferramenta de gerenciamento técnico de logs, rastreabilidade e falhas, administrada pelo responsável técnico. Não é uma ferramenta de trabalho dos engenheiros.
+
+Runtime e Supervisor são invisíveis ao usuário final e não oferecem GUI, painel, menu, configurações ou comandos administrativos. O usuário não pode controlá-los ou interagir diretamente com eles.
+
+O Runtime será distribuído como biblioteca/SDK incorporável à aplicação, com ABI C como direção aprovada para a prova de conceito. C/C++ é a direção tecnológica inicial, mas compilador, toolchain, dependências, linguagem de implementação final e detalhes da ABI ainda serão comparados e validados.
+
+A aplicação hospedeira é responsável por suas próprias mensagens. Em erros comuns, a aplicação apresenta a mensagem normal e pode perguntar se o usuário deseja notificar/registrar o erro; essa interação não é uma interface do Diagnostics. Em ocorrências FATAL, o Diagnostics preserva e notifica tecnicamente de forma automática, sem depender de autorização do usuário final, sempre respeitando allowlist e sanitização.
+
+A biblioteca observa e registra; não controla, corrige ou cuida da aplicação. Não altera arquivos de engenharia nem coleta atividade indiscriminada. “Sem afetar” é objetivo de engenharia a ser demonstrado por testes e benchmarks, não garantia absoluta.
+
+A meta comunicada para a biblioteca é até 10 MB. O orçamento anterior de 5 MB para Runtime e o teto de 10 MB para o pacote completo Runtime + Supervisor precisam ser reconciliados na etapa de provas técnicas. O tamanho do SDK, incremento por consumidor, Supervisor e pacote total serão medidos separadamente.
+
+A arquitetura conceitual, nomenclatura, política de interação e direção ABI C estão definidas. Linguagens/toolchain detalhadas, bibliotecas, IPC, persistência e estrutura física do projeto permanecem em aberto.
