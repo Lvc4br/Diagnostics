@@ -62,3 +62,11 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 ## Estado do projeto
 
 Fundação documental e arquitetura conceitual em evolução. Runtime, Supervisor e Manager ainda não foram implementados. A próxima etapa será comparar linguagens, toolchains, bibliotecas e estrutura física do projeto antes de iniciar a implementação.
+
+## Relatório consolidado
+
+- [Relatório consolidado — objetivo, problemas, arquitetura, linguagem, tamanho e benefícios](docs/REPORT_2026-12-10_CONSOLIDATED.md)
+
+### Atualização de linguagem e tamanho
+
+O Runtime utilizará **C e C++**, mantendo ABI C pública. A meta atual é trabalhar para que a biblioteca Runtime tenha até **10 MB**, sujeita a builds e medições. Toolchain, runtime C/C++, bibliotecas e orçamento final do pacote completo continuam em avaliação.
