@@ -116,3 +116,19 @@ O teto de 10 MB é do pacote distribuído Runtime + Supervisor + dependências p
 
 
 **Precedência:** esta atualização arquitetural complementa e prevalece sobre itens anteriores que tratem o Supervisor como decisão em aberto ou descrevam o Manager exclusivamente como importador manual. A implementação do Manager continua em fase futura.
+
+
+## Complemento — proteção contra exclusão prematura
+
+A implementação do fluxo Manager deve incluir como critério obrigatório:
+- [ ] validar manifesto, IDs, versão do esquema e hashes antes de persistir;
+- [ ] confirmar persistência durável no Manager;
+- [ ] executar backup central e verificar sua integridade/recuperabilidade;
+- [ ] emitir autorização individual vinculada ao ID e hash exatos somente após as etapas anteriores;
+- [ ] Runtime/Supervisor recusarem exclusão sem autorização válida;
+- [ ] preservar dados quando Manager estiver indisponível, quando houver falha ou quando a confirmação for ambígua;
+- [ ] tornar reenvio e confirmação idempotentes;
+- [ ] testar confirmação perdida, backup incompleto, hash divergente e interrupção durante a exclusão;
+- [ ] manter recibo mínimo de entrega/exclusão sem o conteúdo diagnóstico, se necessário para auditoria e prevenção de reenvio.
+
+**Critério de aceite:** nenhum dossiê ou pacote pode ser removido localmente antes de o Manager confirmar explicitamente armazenamento durável e backup concluído, íntegro e verificável. A simples recepção ou resposta positiva de upload não é suficiente.
