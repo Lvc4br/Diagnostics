@@ -80,3 +80,46 @@ Não alterar este registro para “aprovado” sem decisão explícita do respon
 ## 5. Histórico
 
 - **2026-12-10:** aprovados Windows 7 ou posterior, x86 + x64 com funcionalidades completas, meta de até 5 MB para Runtime, teto de 10 MB para o pacote completo e medição separada do acréscimo em cada aplicação consumidora.
+
+
+## 8. Atualização arquitetural — 2026-12-10
+
+### 8.1 Nomenclatura definitiva dos componentes
+
+Fica esclarecido que **Diagnostics Server e Diagnostics Manager são o mesmo componente**. Server é a função central do Manager, não um quarto componente.
+
+- Runtime: componente local incorporado/distribuído com a aplicação.
+- Supervisor: processo independente para recepção, persistência redundante e detecção de encerramento inesperado.
+- Manager (Server): componente central futuro, administrado pelo responsável do produto, para receber, armazenar, organizar, correlacionar e analisar os diagnósticos.
+
+### 8.2 Supervisor híbrido
+
+Diretriz arquitetural aceita conceitualmente: combinar a proteção padrão da alternativa A com a otimização adaptativa da alternativa C. No modo completo, o Supervisor inicia junto com a aplicação e mantém recepção/preservação essenciais ativas. Quando ocioso, reduz trabalho secundário para economizar recursos. Se não iniciar ou falhar, a proteção degradada deve ser identificada; o Runtime continua persistindo localmente e a falha do Diagnostics não deve derrubar a aplicação monitorada.
+
+A implementação, o IPC, os custos e a compatibilidade ainda exigem provas técnicas.
+
+### 8.3 Autoproteção e persistência redundante
+
+Diretriz: o Runtime persiste eventos localmente e os encaminha continuamente ao Supervisor, que mantém cópia independente. Eventos críticos recebem prioridade. A confirmação de recebimento deve ocorrer somente após persistência, conforme mecanismo a validar. Identificadores únicos, sequência e checksums/hashes devem ajudar a detectar lacunas, duplicações, truncamento e corrupção. Deve haver reconciliação e recuperação após reinício, filas limitadas e política explícita de falta de espaço.
+
+Redundância entre processos não equivale a redundância física de disco e não protege contra toda falha de energia ou sistema.
+
+### 8.4 Fluxo diário e mensal de dados
+
+Direção proposta:
+1. Runtime registra localmente durante a execução.
+2. Ocorrências graves/fatais são priorizadas para envio ao Manager quando configurado e disponível.
+3. Supervisor recebe e persiste independentemente.
+4. Segmentos fechados diariamente são validados e compactados em pacotes ZIP (formato ainda sujeito a benchmark).
+5. Pacotes diários são enviados periodicamente; a ideia inicial é um lote mensal.
+6. Manager valida e persiste antes de emitir confirmação verificável.
+7. Arquivos locais temporários correspondentes só podem ser excluídos após essa confirmação.
+8. Falhas de transmissão mantêm os dados em fila; reenvios devem ser idempotentes.
+
+Runtime e Supervisor não dependem da disponibilidade do Manager. Enquanto o Manager não existir ou estiver inacessível, as pendências permanecem localmente.
+
+A comunicação será restrita ao Manager configurado, sem telemetria a terceiros. Protocolo, autenticação, criptografia em trânsito, política de envio automático/autorização, confirmação durável e retenção ainda precisam ser decididos.
+
+### 8.5 Orçamento de tamanho
+
+O teto de 10 MB continua aplicável ao pacote executável Diagnostics (Runtime + Supervisor + dependências próprias). Logs, ZIPs e dados de execução são armazenamento variável e ficam fora desse orçamento. Nenhuma camada essencial de segurança ou preservação deve ser removida apenas para atingir o limite.
