@@ -61,3 +61,14 @@ O teto de 10 MB refere-se ao pacote distribuído Runtime + Supervisor + dependê
 
 
 **Precedência documental:** esta atualização substitui a formulação anterior de “sem envio automático”. O produto não fará telemetria para terceiros; a entrega de diagnósticos ao Manager configurado seguirá a política de transmissão, autorização e segurança que ainda será definida.
+
+
+## Regra de exclusão após backup confirmado
+
+Dossiês de emergência e pacotes locais **não podem ser excluídos apenas porque foram enviados ou recebidos**. A exclusão só é autorizada após o Diagnostics Manager confirmar explicitamente, para cada dossiê/pacote, que:
+
+1. recebeu e validou o conteúdo e sua integridade;
+2. persistiu os dados no armazenamento central; e
+3. concluiu um backup válido e verificável, com capacidade de recuperação.
+
+A autorização deve ser verificável e vinculada ao ID e hash exatos do conteúdo, além da identificação do backup. Sem confirmação válida — inclusive em caso de Manager offline, falha, resposta perdida, divergência ou backup incompleto — a cópia local permanece preservada. Um recibo mínimo de entrega pode permanecer após a exclusão do conteúdo para evitar reenvios e permitir auditoria.
