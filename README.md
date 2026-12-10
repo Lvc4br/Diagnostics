@@ -43,3 +43,18 @@ Fundação documental e decisões iniciais de plataforma/tamanho registradas. A 
 - [Registro de decisões](docs/DECISIONS.md)
 - [Plano de desenvolvimento](docs/ROADMAP.md)
 - [Segurança e privacidade](SECURITY.md)
+
+
+## Atualização arquitetural — 2026-12-10
+
+A nomenclatura e o fluxo foram esclarecidos:
+
+- **Diagnostics Runtime:** componente local distribuído com o executável monitorado; registra, persiste, compacta e gerencia pendências.
+- **Diagnostics Supervisor:** processo independente; recebe eventos continuamente, mantém cópia persistida e detecta encerramentos inesperados.
+- **Diagnostics Manager (Server):** são o mesmo componente central, planejado para etapa futura e administrado pelo responsável do produto. “Server” descreve a função central do Manager; não é um quarto componente.
+
+O Runtime e o Supervisor devem funcionar sem depender da disponibilidade do Manager. Ocorrências graves terão prioridade de encaminhamento quando o Manager estiver configurado e disponível. Os registros locais serão fechados em segmentos diários e compactados; a ideia atual é enviar os pacotes diários em lote mensal. Arquivos locais só poderão ser removidos após confirmação verificável de que o Manager validou e armazenou os dados.
+
+A arquitetura adota persistência redundante Runtime/Supervisor, integridade, reconciliação e recuperação. O Supervisor terá proteção essencial ativa no modo completo e comportamento adaptativo para reduzir trabalho secundário quando ocioso. Formato, protocolo, autenticação, autorização, retenção e benchmarks continuam pendentes.
+
+O teto de 10 MB refere-se ao pacote distribuído Runtime + Supervisor + dependências próprias, não aos arquivos de log e pacotes ZIP gerados durante a execução.
