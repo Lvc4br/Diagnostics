@@ -123,3 +123,6 @@ A comunicação será restrita ao Manager configurado, sem telemetria a terceiro
 ### 8.5 Orçamento de tamanho
 
 O teto de 10 MB continua aplicável ao pacote executável Diagnostics (Runtime + Supervisor + dependências próprias). Logs, ZIPs e dados de execução são armazenamento variável e ficam fora desse orçamento. Nenhuma camada essencial de segurança ou preservação deve ser removida apenas para atingir o limite.
+
+
+**Precedência:** as seções 8.1–8.5 deste registro atualizam e substituem formulações anteriores conflitantes, inclusive o status anterior de D-004 e a regra de encaminhamento exclusivamente manual. A transmissão ao Manager é uma direção de produto aceita; seus mecanismos e autorização continuam pendentes.
