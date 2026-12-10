@@ -132,3 +132,33 @@ A implementação do fluxo Manager deve incluir como critério obrigatório:
 - [ ] manter recibo mínimo de entrega/exclusão sem o conteúdo diagnóstico, se necessário para auditoria e prevenção de reenvio.
 
 **Critério de aceite:** nenhum dossiê ou pacote pode ser removido localmente antes de o Manager confirmar explicitamente armazenamento durável e backup concluído, íntegro e verificável. A simples recepção ou resposta positiva de upload não é suficiente.
+
+
+---
+
+## Atualização de estado — Supervisor, dossiês e qualidade (10/12/2026)
+
+A política conceitual do Supervisor foi definida: processo independente iniciado junto com a aplicação, sem exigir serviço permanente do Windows na primeira versão. Sua falha deve ser isolada; o Runtime mantém persistência própria e a aplicação não pode ser bloqueada ou encerrada por falha do Diagnostics.
+
+A recuperação/reconciliação deve ser silenciosa, em segundo plano, limitada por recursos e retomável. O estado de proteção deve ser baseado em evidências e integrar os dossiês.
+
+A direção de dossiês é binária e compacta, com catálogo versionado e interpretação híbrida. Serialização, compactação, criptografia, manifesto e chaves permanecem pendentes de provas técnicas.
+
+O registro de riscos cobre aplicação/Runtime, IPC, Supervisor, armazenamento/recuperação, Manager/transmissão e plataforma. O projeto passa a exigir rastreabilidade de requisitos, riscos, decisões, implementação, testes e evidências, buscando alinhamento à ABNT NBR ISO 9001.
+
+### Próximos trabalhos atualizados
+
+- [x] Definir diretriz conceitual de isolamento do Supervisor.
+- [x] Definir recuperação em segundo plano como requisito.
+- [x] Criar registro inicial de riscos de ponta a ponta.
+- [x] Propor catálogo inicial de códigos de falha.
+- [x] Definir direção híbrida de dossiê binário e catálogo.
+- [x] Definir estados de proteção e inclusão nos dossiês.
+- [x] Estabelecer diretriz de gestão da qualidade.
+- [ ] Decidir Supervisor por aplicação ou compartilhado.
+- [ ] Selecionar formatos/algoritmos por benchmark e revisão de segurança.
+- [ ] Definir escalas e critérios de aceitação de risco.
+- [ ] Mapear requisitos da edição vigente da ABNT NBR ISO 9001.
+- [ ] Executar provas técnicas, testes de falha e benchmarks reais.
+
+A documentação específica desta atualização prevalece sobre itens anteriores incompatíveis.
