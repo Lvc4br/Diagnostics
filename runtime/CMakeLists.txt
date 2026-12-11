@@ -87,6 +87,11 @@ if(WIN32)
   target_compile_definitions(diagnostics_supervisor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
   target_link_libraries(diagnostics_supervisor PRIVATE advapi32)
+  install(TARGETS diagnostics_supervisor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../supervisor/README.md
+    ${CMAKE_CURRENT_SOURCE_DIR}/../docs/RUNTIME_SUPERVISOR_BRIDGE.md
+    DESTINATION share/Diagnostics)
 
   add_executable(supervisor_smoke ../supervisor/tests/supervisor_smoke.cpp)
   target_compile_options(supervisor_smoke PRIVATE /W4 /permissive-)
