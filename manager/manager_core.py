@@ -145,9 +145,22 @@ class DiagnosticsManager:
                 state TEXT NOT NULL
             )""")
             db.execute("""CREATE TABLE IF NOT EXISTS devices (
-                device_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
-                created_utc INTEGER NOT NULL, state TEXT NOT NULL
+                device_id TEXT NOT NULL, project_id TEXT NOT NULL,
+                created_utc INTEGER NOT NULL, state TEXT NOT NULL,
+                PRIMARY KEY(device_id, project_id)
             )""")
+            device_columns = list(db.execute("PRAGMA table_info(devices)"))
+            device_primary_key = [row[1] for row in sorted(device_columns, key=lambda row: row[5]) if row[5] > 0]
+            if device_primary_key != ["device_id", "project_id"]:
+                db.execute("ALTER TABLE devices RENAME TO devices_legacy")
+                db.execute("""CREATE TABLE devices (
+                    device_id TEXT NOT NULL, project_id TEXT NOT NULL,
+                    created_utc INTEGER NOT NULL, state TEXT NOT NULL,
+                    PRIMARY KEY(device_id, project_id)
+                )""")
+                db.execute("""INSERT OR IGNORE INTO devices
+                    SELECT device_id, project_id, created_utc, state FROM devices_legacy""")
+                db.execute("DROP TABLE devices_legacy")
             db.execute("""CREATE TABLE IF NOT EXISTS occurrences (
                 occurrence_id TEXT PRIMARY KEY, project_id TEXT, device_id TEXT NOT NULL,
                 package_id TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE,
@@ -208,11 +221,9 @@ class DiagnosticsManager:
             if not db.execute("SELECT 1 FROM projects WHERE project_id=? AND state='ACTIVE'",
                               (normalized_project,)).fetchone():
                 raise ManagerError("active project not found")
-            existing = db.execute("SELECT project_id FROM devices WHERE device_id=?",
-                                  (normalized_device,)).fetchone()
+            existing = db.execute("SELECT 1 FROM devices WHERE device_id=? AND project_id=?",
+                                  (normalized_device, normalized_project)).fetchone()
             if existing:
-                if existing[0] != normalized_project:
-                    raise ManagerError("device is already assigned to another project")
                 return {"device_id": normalized_device, "project_id": normalized_project,
                         "state": "ACTIVE"}
             db.execute("INSERT INTO devices VALUES (?, ?, ?, 'ACTIVE')",
