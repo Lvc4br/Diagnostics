@@ -2,8 +2,8 @@
 
 **Data:** 2026-12-11  
 **Branch:** `experiment/native-journal-benchmark`  
-**Commit validado:** `4e65f733ac8c812aeb1af3787dac60d354b1fdbc`  
-**CI:** execução `48797950692` — Ubuntu x64 e Windows x64: sucesso.  
+**Commit validado:** `d47310a527c09b64567c6dc722a7569c9f23f1c8`  
+**CI:** execução `48798748716` — Ubuntu x64 e Windows x64: sucesso.  
 **Classificação:** experimento C++17; não é o Diagnostics Runtime e não define o backend definitivo.
 
 ## 1. Escopo
@@ -76,7 +76,7 @@ Nenhum resultado autoriza declarar que um backend é o melhor para o Runtime em 
 
 - Somente Linux x64 e Windows x64; x86 e Windows 7 ainda não foram testados.
 - Não houve teste real de perda de energia, falha física, disco cheio, interrupção de escrita ou contenção multiprocesso.
-- SQLite ainda precisa de `PRAGMA integrity_check`, injeção de corrupção e teste de interrupção/recuperação de transação.
+- Os testes SQLite atuais são sintéticos e limitados: ainda faltam crash abrupto, interrupção durante commit, disco cheio, corrupção de páginas/WAL em diferentes pontos e recuperação em hardware/filesystems variados.
 - Não foram medidos CPU, RAM, tamanho de executáveis, DLLs ou dependências.
 - Não há Supervisor, IPC, Runtime integrado à ABI C, criptografia ou transmissão ao Manager.
 - Os resultados vêm de runners GitHub Actions, não de PCs antigos da EGT.
