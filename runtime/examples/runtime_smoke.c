@@ -16,6 +16,13 @@ int main(int argc, char** argv) {
     diag_handle handle = NULL;
     diag_result rc = diag_initialize(&config, &handle);
     if (rc != DIAG_OK) { fprintf(stderr, "initialize failed: %d\n", (int)rc); return 3; }
+    diag_handle duplicate = NULL;
+    if (diag_initialize(&config, &duplicate) != DIAG_E_STORAGE_UNAVAILABLE || duplicate != NULL) {
+        fprintf(stderr, "second writer was not rejected\\n");
+        if (duplicate) diag_shutdown(&duplicate, 5000);
+        diag_shutdown(&handle, 5000);
+        return 20;
+    }
     diag_event event = {0};
     event.struct_size = (uint32_t)sizeof(event);
     event.event_code = 0; event.severity = DIAG_SEVERITY_INFO; event.operation_code = 1;
