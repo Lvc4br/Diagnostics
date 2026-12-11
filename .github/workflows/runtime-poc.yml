@@ -5,11 +5,13 @@ on:
     branches:
       - experiment/native-journal-multiprocess
       - feature/reusable-sdk-package
+      - feature/supervisor-manager-mvp
   pull_request:
     branches:
       - main
       - experiment/native-journal-benchmark
       - experiment/native-journal-multiprocess
+      - feature/supervisor-manager-mvp
   workflow_dispatch:
 
 permissions:
