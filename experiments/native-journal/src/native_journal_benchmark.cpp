@@ -366,17 +366,17 @@ static bool sqlite_multiprocess_writer_test(const fs::path& path,
                 std::wstring quoted = L"\"";
                 std::size_t slashes = 0;
                 for (wchar_t ch : value) {
-                    if (ch == L'\\\\') { ++slashes; continue; }
+                    if (ch == L'\\') { ++slashes; continue; }
                     if (ch == L'\"') {
-                        quoted.append(slashes * 2 + 1, L'\\\\');
+                        quoted.append(slashes * 2 + 1, L'\\');
                         quoted.push_back(L'\"');
                     } else {
-                        quoted.append(slashes, L'\\\\');
+                        quoted.append(slashes, L'\\');
                         quoted.push_back(ch);
                     }
                     slashes = 0;
                 }
-                quoted.append(slashes * 2, L'\\\\');
+                quoted.append(slashes * 2, L'\\');
                 quoted.push_back(L'\"');
                 return quoted;
             };
