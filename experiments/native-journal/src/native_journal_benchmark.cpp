@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -27,6 +28,7 @@
 #else
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/file.h>
 #define DIAG_COMPILER_VERSION __VERSION__
 #endif
 
@@ -299,6 +301,177 @@ static bool sqlite_integrity_check(const fs::path& path) {
     return ok;
 }
 
+
+
+
+static bool append_locked_batch(const fs::path& journal, const fs::path& lock_path,
+        const std::vector<unsigned char>& payload) {
+#ifdef _WIN32
+    HANDLE lock_handle = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock_handle == INVALID_HANDLE_VALUE) return false;
+    OVERLAPPED ov{};
+    const DWORD wait_ms = 10000;
+    const auto deadline = GetTickCount64() + wait_ms;
+    bool locked = false;
+    do {
+        if (LockFileEx(lock_handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                0, 1, 0, &ov)) { locked = true; break; }
+        if (GetLastError() != ERROR_LOCK_VIOLATION) break;
+        Sleep(10);
+    } while (GetTickCount64() < deadline);
+    if (!locked) { CloseHandle(lock_handle); return false; }
+    HANDLE file = CreateFileW(journal.c_str(), FILE_APPEND_DATA | GENERIC_READ,
+        FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    bool ok = file != INVALID_HANDLE_VALUE;
+    std::size_t offset = 0;
+    while (ok && offset < payload.size()) {
+        DWORD written = 0;
+        const DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(
+            payload.size() - offset, 0x7fffffff));
+        ok = WriteFile(file, payload.data() + offset, chunk, &written, nullptr) != 0 && written > 0;
+        offset += written;
+    }
+    if (ok) ok = FlushFileBuffers(file) != 0;
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    UnlockFileEx(lock_handle, 0, 1, 0, &ov);
+    CloseHandle(lock_handle);
+    return ok;
+#else
+    const int lock_fd = ::open(lock_path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (lock_fd < 0) return false;
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    bool locked = false;
+    do {
+        if (::flock(lock_fd, LOCK_EX | LOCK_NB) == 0) { locked = true; break; }
+        if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    } while (Clock::now() < deadline);
+    if (!locked) { ::close(lock_fd); return false; }
+    const int fd = ::open(journal.c_str(), O_CREAT | O_WRONLY | O_APPEND, 0600);
+    bool ok = fd >= 0;
+    std::size_t offset = 0;
+    while (ok && offset < payload.size()) {
+        const ssize_t written = ::write(fd, payload.data() + offset, payload.size() - offset);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) { ok = false; break; }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (ok) ok = ::fdatasync(fd) == 0;
+    if (fd >= 0) ::close(fd);
+    ::flock(lock_fd, LOCK_UN);
+    ::close(lock_fd);
+    return ok;
+#endif
+}
+
+static bool file_lock_writer_child(const fs::path& journal, int writer, int events, bool binary) {
+    const fs::path lock_path = journal.string() + ".lock";
+    for (int first = 0; first < events; first += 25) {
+        std::vector<unsigned char> payload;
+        for (int i = first; i < std::min(first + 25, events); ++i) {
+            const std::uint64_t sequence = static_cast<std::uint64_t>(writer * events + i + 1);
+            if (binary) {
+                const auto frame = encode(make_event(sequence));
+                payload.insert(payload.end(), frame.begin(), frame.end());
+            } else {
+                const auto line = json_event(make_event(sequence));
+                payload.insert(payload.end(), line.begin(), line.end());
+            }
+        }
+        if (!append_locked_batch(journal, lock_path, payload)) return false;
+    }
+    return true;
+}
+
+static bool launch_file_writer(const std::string& executable, const fs::path& journal,
+        int writer, int events, bool binary) {
+#ifdef _WIN32
+    auto quote_arg = [](const std::wstring& value) {
+        std::wstring q = L"\""; std::size_t slashes = 0;
+        for (wchar_t ch : value) {
+            if (ch == L'\\') { ++slashes; continue; }
+            if (ch == L'"') { q.append(slashes * 2 + 1, L'\\'); q.push_back(L'"'); }
+            else { q.append(slashes, L'\\'); q.push_back(ch); }
+            slashes = 0;
+        }
+        q.append(slashes * 2, L'\\'); q.push_back(L'"'); return q;
+    };
+    const std::wstring exe = fs::absolute(fs::path(executable)).wstring();
+    const std::wstring path = fs::absolute(journal).wstring();
+    std::wstring command = quote_arg(exe) + L" --file-writer-child " +
+        quote_arg(path) + L" " + std::to_wstring(writer) + L" " +
+        std::to_wstring(events) + (binary ? L" binary" : L" jsonl");
+    STARTUPINFOW startup{}; startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+            CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) return false;
+    const DWORD wait = WaitForSingleObject(process.hProcess, 30000);
+    DWORD code = STILL_ACTIVE;
+    const bool ok = wait == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &code) && code == 0;
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    return ok;
+#else
+    std::ostringstream cmd;
+    cmd << "\"" << executable << "\" --file-writer-child \"" << journal.string()
+        << "\" " << writer << " " << events << (binary ? " binary" : " jsonl");
+    return std::system(cmd.str().c_str()) == 0;
+#endif
+}
+
+static bool validate_locked_file(const fs::path& journal, int expected,
+        bool binary, bool& complete) {
+    std::vector<std::uint64_t> sequences;
+    bool malformed = false;
+    if (binary) {
+        std::ifstream in(journal, std::ios::binary);
+        std::vector<unsigned char> frame(52);
+        while (in.peek() != EOF) {
+            in.read(reinterpret_cast<char*>(frame.data()), 52);
+            if (in.gcount() != 52 || std::string(frame.begin(), frame.begin()+4) != "DGE1" ||
+                get_u32(frame.data()+48) != crc32(frame.data(),48)) { malformed=true; break; }
+            sequences.push_back(get_u64(frame.data()+8));
+        }
+    } else {
+        std::ifstream in(journal, std::ios::binary);
+        std::string line;
+        while (std::getline(in,line)) {
+            const std::string key="\"sequence\":";
+            const auto pos=line.find(key);
+            if (pos==std::string::npos || line.empty()) { malformed=true; break; }
+            const auto begin=pos+key.size(), end=line.find(',',begin);
+            if (end==std::string::npos) { malformed=true; break; }
+            try { sequences.push_back(std::stoull(line.substr(begin,end-begin))); }
+            catch (...) { malformed=true; break; }
+        }
+        if (!in.eof()) malformed=true;
+        if (!line.empty() && !in.eof()) malformed=true;
+    }
+    std::sort(sequences.begin(),sequences.end());
+    complete = !malformed && sequences.size()==static_cast<std::size_t>(expected);
+    if (complete) for (int i=0;i<expected;++i)
+        if (sequences[static_cast<std::size_t>(i)] != static_cast<std::uint64_t>(i+1)) {
+            complete=false; break;
+        }
+    return complete;
+}
+
+static bool file_lock_multiprocess_test(const fs::path& root,
+        const std::string& executable, bool binary, bool& recovery_ok) {
+    constexpr int writers=4, per_writer=250;
+    const fs::path journal=root/(binary?"multiprocess-locked.bin":"multiprocess-locked.jsonl");
+    const fs::path lock_path=journal.string()+".lock";
+    fs::remove(journal); fs::remove(lock_path);
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> launchers;
+    for(int w=0;w<writers;++w)
+        launchers.emplace_back([&,w]{
+            if(!launch_file_writer(executable,journal,w,per_writer,binary)) ok.store(false);
+        });
+    for(auto& t:launchers)t.join();
+    if(!ok.load()) return false;
+    return validate_locked_file(journal,writers*per_writer,binary,recovery_ok);
+}
 
 static bool sqlite_process_writer_child(const fs::path& path, int writer, int events) {
     sqlite3* db = nullptr;
@@ -624,6 +797,9 @@ static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
 }
 
 int main(int argc, char** argv) {
+    if (argc == 6 && std::string(argv[1]) == "--file-writer-child")
+        return file_lock_writer_child(argv[2], std::stoi(argv[3]), std::stoi(argv[4]),
+            std::string(argv[5]) == "binary") ? 0 : 1;
     if (argc == 5 && std::string(argv[1]) == "--sqlite-writer-child")
         return sqlite_process_writer_child(argv[2], std::stoi(argv[3]), std::stoi(argv[4])) ? 0 : 1;
     std::uint64_t count = 20000, batch = 100;
@@ -662,6 +838,10 @@ int main(int argc, char** argv) {
     bool sqlite_integrity_ok = false, sqlite_corruption_detected = false, sqlite_rollback_ok = false;
     bool sqlite_concurrent_writers_ok = false, sqlite_concurrent_reader_ok = false;
     bool sqlite_concurrent_processes_ok = false;
+    bool binary_multiprocess_recovery = false, jsonl_multiprocess_recovery = false;
+    const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true, binary_multiprocess_recovery);
+    const bool jsonl_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], false, jsonl_multiprocess_recovery);
+    if (!binary_multiprocess_ok || !jsonl_multiprocess_ok) return 8;
     if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
             sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok,
             sqlite_concurrent_reader_ok, sqlite_concurrent_processes_ok, argv[0])) return 7;
