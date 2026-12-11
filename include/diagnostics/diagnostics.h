@@ -111,6 +111,15 @@ diag_get_abi_version(uint32_t* version);
 DIAG_API diag_result DIAG_CALL
 diag_initialize(const diag_config* config, diag_handle* out_handle);
 
+/* Optional Windows local Supervisor bridge. Configure before emitting events.
+ * The Runtime always persists locally first; forwarding runs on its worker.
+ * pipe_name_utf8 must be a local \\\\.\\pipe\\Diagnostics.* pipe name.
+ * Non-Windows builds return DIAG_E_UNSUPPORTED_VERSION.
+ */
+DIAG_API diag_result DIAG_CALL
+diag_supervisor_configure(diag_handle handle, const char* pipe_name_utf8,
+                          uint32_t pipe_name_size);
+
 /* Copies and validates the event before returning. ACCEPTED means queued,
  * not durably persisted. */
 DIAG_API diag_result DIAG_CALL
