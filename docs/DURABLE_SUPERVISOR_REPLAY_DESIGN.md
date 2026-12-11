@@ -18,7 +18,7 @@ The Runtime journal remains authoritative. Supervisor availability must never bl
 
 ## 3. Durable acknowledgement contract
 
-The Runtime maintains a durable contiguous Supervisor-acknowledgement watermark for its runtime_instance_id.
+The Supervisor journal is the authoritative durable high-water mark for the Runtime installation. Runtime does not need to persist a separate ACK watermark in the current MVP; each new IPC session asks the Supervisor for its journal-derived high-water mark.
 
 1. Runtime writes an event to its local journal and flushes it.
 2. Runtime sends the oldest event with sequence greater than the durable ACK watermark.
@@ -35,7 +35,7 @@ An ACK is not evidence of Manager receipt, central backup, or physical power-los
 ## 4. Recovery and replay
 
 - On Runtime initialization, validate the full local journal before replay. Never skip a corrupt record or invent a missing event.
-- Validate the durable ACK state. If it is absent, replay from the beginning. If corrupt or inconsistent with the journal, mark protection DEGRADED/UNKNOWN and enter an explicit recovery path; do not silently reset it.
+- Validate the stable installation identity file. If absent, create it atomically; if malformed or truncated, fail closed and preserve it. The Supervisor's journal is authoritative for acknowledged progress; if Supervisor is unavailable, retain the local journal and wait for a future handshake.
 - Replay records strictly in sequence order, streaming one record at a time. Do not load the full journal into memory and do not impose a total-history cap.
 - Process replay before newer live events to preserve sequence continuity.
 - A connection failure leaves the ACK watermark unchanged. Reconnect with a fresh session and retry the same event identity and sequence.
