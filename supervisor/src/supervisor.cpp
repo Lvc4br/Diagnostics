@@ -117,8 +117,7 @@ bool valid_event_identity(const Frame& event) {
     std::uint64_t expected_tail = 0;
     std::memcpy(&expected_tail, event.instance_id + 8, sizeof(expected_tail));
     expected_tail ^= event.sequence;
-    return std::equal(std::begin(event.instance_id), std::end(event.instance_id),
-                      std::begin(event.event_id)) &&
+    return std::equal(event.instance_id, event.instance_id + 8, event.event_id) &&
         std::memcmp(event.event_id + 8, &expected_tail, sizeof(expected_tail)) == 0;
 }
 bool same_event_payload(const Frame& a, const Frame& b) {
