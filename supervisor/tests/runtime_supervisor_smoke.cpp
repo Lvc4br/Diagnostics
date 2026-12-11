@@ -9,6 +9,7 @@
 #include <array>
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 
 namespace fs = std::filesystem;
 namespace {
@@ -121,8 +122,8 @@ bool validate_journal(const fs::path& path) {
         !input.read(reinterpret_cast<char*>(&second), sizeof(second))) return false;
     return first.sequence == 1 && second.sequence == 2 &&
         first.event_code == DIAG_EVENT_APP_START && second.event_code == DIAG_EVENT_OPERATION_START &&
-        std::equal(std::begin(first.instance_id), std::end(first.instance_id), std::begin(second.instance_id)) &&
-        std::equal(std::begin(first.event_id), std::end(first.event_id), std::begin(second.event_id)) == false;
+        std::memcmp(first.instance_id, second.instance_id, sizeof(first.instance_id)) == 0 &&
+        std::memcmp(first.event_id, second.event_id, sizeof(first.event_id)) != 0;
 }
 }
 
