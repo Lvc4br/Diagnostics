@@ -52,6 +52,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 - [Protótipo do Supervisor (Windows)](supervisor/README.md)
 - [Núcleo offline do Manager](manager/README.md)
 - [Relatório de estado SDK + piloto CIO — 2026-12-11](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md)
+- [Relatório de implementação Supervisor + Manager — 2026-12-11](docs/REPORT_2026-12-11_SUPERVISOR_MANAGER.md)
 - [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
 - [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
