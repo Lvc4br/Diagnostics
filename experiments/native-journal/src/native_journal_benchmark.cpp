@@ -1141,6 +1141,8 @@ int main(int argc, char** argv) {
         << ",\"write_failure_detected\":" << (write_failure_detected ? "true" : "false")
         << ",\"partial_record_recovered\":" << (partial_record_recovered ? "true" : "false")
         << ",\"sync_failure_not_confirmed\":" << (sync_failure_not_confirmed ? "true" : "false")
+        << ",\"jsonl_partial_record_recovered\":" << (jsonl_partial_record_recovered ? "true" : "false")
+        << ",\"jsonl_sync_failure_not_confirmed\":" << (jsonl_sync_failure_not_confirmed ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
