@@ -960,6 +960,47 @@ static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
 }
 
  
+static bool exhaustive_truncation_self_tests(const fs::path& root,
+        std::uint64_t& binary_positions_tested, std::uint64_t& jsonl_positions_tested,
+        bool& binary_all_positions_ok, bool& jsonl_all_positions_ok) {
+    const auto first_frame = encode(make_event(1));
+    const auto second_frame = encode(make_event(2));
+    const fs::path binary_path = root / "exhaustive-truncation.bin";
+    binary_positions_tested = 0; binary_all_positions_ok = true;
+    for (std::size_t prefix = 0; prefix < second_frame.size(); ++prefix) {
+        {
+            std::ofstream out(binary_path, std::ios::binary | std::ios::trunc);
+            if (!out) return false;
+            out.write(reinterpret_cast<const char*>(first_frame.data()), static_cast<std::streamsize>(first_frame.size()));
+            if (prefix) out.write(reinterpret_cast<const char*>(second_frame.data()), static_cast<std::streamsize>(prefix));
+            out.flush(); if (!out) return false;
+        }
+        std::uint64_t recovered = 0; bool damaged = false;
+        if (!recover_binary(binary_path, recovered, damaged)) return false;
+        if (recovered != 1 || damaged != (prefix != 0)) binary_all_positions_ok = false;
+        ++binary_positions_tested;
+    }
+    const std::string first_line = json_event(make_event(1));
+    const std::string second_line = json_event(make_event(2));
+    const fs::path jsonl_path = root / "exhaustive-truncation.jsonl";
+    jsonl_positions_tested = 0; jsonl_all_positions_ok = true;
+    for (std::size_t prefix = 0; prefix < second_line.size(); ++prefix) {
+        {
+            std::ofstream out(jsonl_path, std::ios::binary | std::ios::trunc);
+            if (!out) return false;
+            out.write(first_line.data(), static_cast<std::streamsize>(first_line.size()));
+            if (prefix) out.write(second_line.data(), static_cast<std::streamsize>(prefix));
+            out.flush(); if (!out) return false;
+        }
+        std::uint64_t recovered = 0; bool damaged = false;
+        if (!recover_jsonl(jsonl_path, recovered, damaged)) return false;
+        if (recovered != 1 || damaged != (prefix != 0)) jsonl_all_positions_ok = false;
+        ++jsonl_positions_tested;
+    }
+    return binary_all_positions_ok && jsonl_all_positions_ok;
+}
+
+
 static bool io_failure_self_tests(const fs::path& root,
         bool& write_failure_detected, bool& partial_record_recovered,
         bool& sync_failure_not_confirmed, bool& jsonl_partial_record_recovered,
@@ -1097,6 +1138,12 @@ int main(int argc, char** argv) {
         root / "timeout-bin.lock", root / "timeout-bin.ready");
     const bool jsonl_lock_timeout = terminate_lock_holder(argv[0],
         root / "timeout-jsonl.lock", root / "timeout-jsonl.ready");
+    std::uint64_t binary_truncation_positions = 0, jsonl_truncation_positions = 0;
+    bool binary_all_truncation_positions_ok = false, jsonl_all_truncation_positions_ok = false;
+    const bool exhaustive_truncation_ok = exhaustive_truncation_self_tests(root,
+        binary_truncation_positions, jsonl_truncation_positions,
+        binary_all_truncation_positions_ok, jsonl_all_truncation_positions_ok);
+    if (!exhaustive_truncation_ok) return 10;
     bool write_failure_detected = false, partial_record_recovered = false;
     bool sync_failure_not_confirmed = false;
     bool jsonl_partial_record_recovered = false, jsonl_sync_failure_not_confirmed = false;
@@ -1143,6 +1190,10 @@ int main(int argc, char** argv) {
         << ",\"sync_failure_not_confirmed\":" << (sync_failure_not_confirmed ? "true" : "false")
         << ",\"jsonl_partial_record_recovered\":" << (jsonl_partial_record_recovered ? "true" : "false")
         << ",\"jsonl_sync_failure_not_confirmed\":" << (jsonl_sync_failure_not_confirmed ? "true" : "false")
+        << ",\"binary_exhaustive_truncation\":" << (binary_all_truncation_positions_ok ? "true" : "false")
+        << ",\"binary_truncation_positions_tested\":" << binary_truncation_positions
+        << ",\"jsonl_exhaustive_truncation\":" << (jsonl_all_truncation_positions_ok ? "true" : "false")
+        << ",\"jsonl_truncation_positions_tested\":" << jsonl_truncation_positions
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
