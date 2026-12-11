@@ -329,11 +329,15 @@ class DiagnosticsManager:
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with closing(sqlite3.connect(self.db_path)) as db:
             db.row_factory = sqlite3.Row
-            rows = db.execute("""SELECT occurrence_id, project_id, device_id, package_id,
-                event_id, event_code, severity, priority, timestamp_utc,
-                protection_state, state, received_utc
-                FROM occurrences""" + where +
-                " ORDER BY priority DESC, timestamp_utc DESC LIMIT ?",
+            rows = db.execute("""SELECT o.occurrence_id, o.project_id, o.device_id, o.package_id,
+                o.event_id, o.event_code, c.component, c.label AS event_label,
+                o.severity, o.priority, o.timestamp_utc, o.protection_state,
+                o.state, o.received_utc
+                FROM occurrences AS o
+                LEFT JOIN event_catalog AS c
+                  ON c.event_code=o.event_code AND c.catalog_version=1""" +
+                where.replace("project_id", "o.project_id").replace("state", "o.state") +
+                " ORDER BY o.priority DESC, o.timestamp_utc DESC LIMIT ?",
                 (*params, limit)).fetchall()
         return [dict(row) for row in rows]
 
