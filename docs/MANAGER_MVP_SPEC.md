@@ -29,7 +29,7 @@ The signed claims bind to the exact package ID/hash, schema version and backup I
 
 ## 5. Supervisor journal import (experimental)
 
-The offline Manager core now exposes `ingest_supervisor_journal(path, device_id=...)`. It accepts only complete 104-byte v1 EVENT frames from the Supervisor journal and validates frame magic/version/type/size, CRC32, one Runtime instance per journal, unique session/event IDs, MVP sequence, timestamp, allowlisted event code, severity and operation-code range. It rejects truncated, mixed-instance, duplicate-session and corrupted journals.
+The offline Manager core now exposes `ingest_supervisor_journal(path, device_id=...)`. It accepts only complete 104-byte v2 EVENT frames from the Supervisor journal and validates frame magic/version/type/size, CRC32, one Runtime instance per journal, unique session IDs, contiguous Runtime sequence and stable event identity, timestamp, allowlisted event code, severity and operation-code range. It rejects truncated, mixed-instance, duplicate-session and corrupted journals.
 
 The caller supplies the installation's configured anonymous UUID as `device_id`; the importer does not derive a device identity from hardware, machine name, account or network. Package and event identifiers remain separate. The wire format does not contain a trustworthy end-to-end protection snapshot, so imported package/event protection state is `UNKNOWN`, not inferred as NORMAL. The resulting dossier enters the same strict JSON validation, SQLite registration, independent backup and SHA-256 verification pipeline as other Manager packages. Source Supervisor journals are never deleted.
 
