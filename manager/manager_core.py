@@ -60,20 +60,29 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _valid_uuid_text(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        return str(uuid.UUID(value)) == value
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
 def validate_dossier(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or set(data) != {
         "schema_version", "package_id", "device_id", "created_utc", "protection_state", "events"
     }:
         raise ManagerError("invalid dossier envelope")
-    if data["schema_version"] != SCHEMA_VERSION:
+    if type(data["schema_version"]) is not int or data["schema_version"] != SCHEMA_VERSION:
         raise ManagerError("unsupported schema version")
     if not isinstance(data["package_id"], str) or not PACKAGE_RE.fullmatch(data["package_id"]):
         raise ManagerError("invalid package id")
-    if not isinstance(data["device_id"], str) or not ID_RE.fullmatch(data["device_id"]):
+    if not _valid_uuid_text(data["device_id"]):
         raise ManagerError("invalid anonymous device id")
-    if not isinstance(data["created_utc"], int) or data["created_utc"] <= 0:
+    if type(data["created_utc"]) is not int or not 0 < data["created_utc"] <= 2**63 - 1:
         raise ManagerError("invalid creation timestamp")
-    if data["protection_state"] not in PROTECTION_STATES:
+    if not isinstance(data["protection_state"], str) or data["protection_state"] not in PROTECTION_STATES:
         raise ManagerError("invalid protection state")
     events = data["events"]
     if not isinstance(events, list) or not events or len(events) > 10000:
@@ -85,19 +94,21 @@ def validate_dossier(data: Any) -> dict[str, Any]:
         if not isinstance(event, dict) or set(event) != allowed:
             raise ManagerError("event contains missing or disallowed fields")
         event_id = event["event_id"]
-        if not isinstance(event_id, str) or not ID_RE.fullmatch(event_id) or event_id in seen:
+        if not _valid_uuid_text(event_id) or event_id in seen:
             raise ManagerError("invalid or duplicate event id")
         seen.add(event_id)
-        if event["event_code"] not in EVENT_CODES or event["severity"] not in SEVERITIES:
+        if (type(event["event_code"]) is not int or event["event_code"] not in EVENT_CODES or
+                type(event["severity"]) is not int or event["severity"] not in SEVERITIES):
             raise ManagerError("event code or severity is not allowlisted")
         for key in ("timestamp_utc", "operation_code", "duration_ms"):
-            if not isinstance(event[key], int) or event[key] < 0:
+            if type(event[key]) is not int or event[key] < 0 or event[key] > 2**63 - 1:
                 raise ManagerError(f"invalid {key}")
-        if not isinstance(event["result_code"], int) or not -(2**31) <= event["result_code"] < 2**31:
+        if type(event["result_code"]) is not int or not -(2**31) <= event["result_code"] < 2**31:
             raise ManagerError("invalid result code")
         if event["operation_code"] > 9999 or event["duration_ms"] > 2**63 - 1:
             raise ManagerError("event value out of range")
-        if event["protection_state"] not in PROTECTION_STATES:
+        if (not isinstance(event["protection_state"], str) or
+                event["protection_state"] not in PROTECTION_STATES):
             raise ManagerError("invalid event protection state")
     return data
 
