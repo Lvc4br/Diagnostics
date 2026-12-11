@@ -2,8 +2,8 @@
 
 **Data:** 2026-12-11  
 **Branch:** `experiment/native-journal-benchmark`  
-**Commit validado:** `f8b7a2eb4d4d6c135ac5637da579294260000e41`  
-**CI:** execução `48799520182` — Ubuntu x64 e Windows x64: sucesso.  
+**Commit validado:** `873ec582020ff7cf9503c047b885f5824aa19042` (benchmark e testes SQLite aprovados; teste adicional leitor-escritor em validação na revisão subsequente).  
+**CI:** execução `48799520182` — Ubuntu x64 e Windows x64: sucesso para os testes SQLite de escritores concorrentes.  
 **Classificação:** experimento C++17; não é o Diagnostics Runtime e não define o backend definitivo.
 
 ## 1. Escopo
@@ -83,7 +83,11 @@ Foi adicionado um teste de concorrência com quatro threads e quatro conexões S
 
 A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A versão corrigida passou em Ubuntu x64 e Windows x64 no run 48799520182. Os dois artefatos confirmam 1.000 registros, 1.000 sequências únicas e integridade SQLite aprovada.
 
-Este teste cobre apenas múltiplas threads/conexões no mesmo processo para SQLite. Não valida concorrência multiprocesso, nem gravações concorrentes nos backends binário ou JSONL.
+Este teste cobre múltiplas threads/conexões escritoras no mesmo processo para SQLite. Não valida concorrência multiprocesso, nem gravações concorrentes nos backends binário ou JSONL.
+
+### Leitura simultânea durante escrita — validação pendente
+
+Foi acrescentado um leitor SQLite read-only concorrente aos quatro escritores. O teste aguarda a inicialização do leitor, observa snapshots enquanto os escritores fazem commits e exige contagem monotônica e pelo menos um snapshot intermediário (mais que zero e menos que 1.000 registros). A primeira compilação dessa extensão falhou por declaração antecipada desatualizada; a assinatura foi corrigida. O CI da revisão corrigida está em andamento no run 48800305774. Nenhuma aprovação desse teste deve ser presumida até os dois jobs terminarem e os artefatos confirmarem o campo `concurrent_reader=true`.
 
 ## 8. Limitações ainda abertas
 
