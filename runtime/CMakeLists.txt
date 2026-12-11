@@ -22,6 +22,9 @@ target_include_directories(diagnostics_runtime
 target_compile_definitions(diagnostics_runtime PRIVATE DIAG_BUILDING_RUNTIME)
 find_package(Threads REQUIRED)
 target_link_libraries(diagnostics_runtime PRIVATE Threads::Threads)
+if(WIN32)
+  target_link_libraries(diagnostics_runtime PRIVATE ole32)
+endif()
 if(MSVC)
   target_compile_options(diagnostics_runtime PRIVATE /W4 /permissive-)
 else()
@@ -78,6 +81,31 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Local experimental Diagnostics Runtime SD
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 include(CPack)
+
+if(WIN32)
+  add_executable(diagnostics_supervisor ../supervisor/src/supervisor.cpp)
+  target_compile_definitions(diagnostics_supervisor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
+  target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
+  target_link_libraries(diagnostics_supervisor PRIVATE advapi32)
+  install(TARGETS diagnostics_supervisor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../supervisor/README.md
+    ${CMAKE_CURRENT_SOURCE_DIR}/../docs/RUNTIME_SUPERVISOR_BRIDGE.md
+    DESTINATION share/Diagnostics)
+
+  add_executable(supervisor_smoke ../supervisor/tests/supervisor_smoke.cpp)
+  target_compile_options(supervisor_smoke PRIVATE /W4 /permissive-)
+  add_test(NAME supervisor_named_pipe_smoke
+    COMMAND supervisor_smoke $<TARGET_FILE:diagnostics_supervisor>
+            ${CMAKE_CURRENT_BINARY_DIR}/supervisor-smoke-data)
+  add_executable(runtime_supervisor_smoke ../supervisor/tests/runtime_supervisor_smoke.cpp)
+  target_include_directories(runtime_supervisor_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+  target_link_libraries(runtime_supervisor_smoke PRIVATE diagnostics_runtime)
+  target_compile_options(runtime_supervisor_smoke PRIVATE /W4 /permissive-)
+  add_test(NAME runtime_to_supervisor_end_to_end
+    COMMAND runtime_supervisor_smoke $<TARGET_FILE:diagnostics_supervisor>
+            ${CMAKE_CURRENT_BINARY_DIR}/runtime-supervisor-smoke-data)
+endif()
 
 enable_testing()
 add_test(NAME runtime_smoke COMMAND runtime_smoke ${CMAKE_CURRENT_BINARY_DIR}/runtime-smoke-data)

@@ -5,11 +5,13 @@ on:
     branches:
       - experiment/native-journal-multiprocess
       - feature/reusable-sdk-package
+      - feature/supervisor-manager-mvp
   pull_request:
     branches:
       - main
       - experiment/native-journal-benchmark
       - experiment/native-journal-multiprocess
+      - feature/supervisor-manager-mvp
   workflow_dispatch:
 
 permissions:
@@ -44,6 +46,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "package-root/bin/diag_inspect.exe" "$PWD/package-smoke-data/events.bin"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "package-root/bin/diagnostics_supervisor.exe")) {
+            throw "Supervisor nao foi incluido no pacote Windows."
+          }
+          if (!(Test-Path "package-root/share/Diagnostics/README.md") -or
+              !(Test-Path "package-root/share/Diagnostics/RUNTIME_SUPERVISOR_BRIDGE.md")) {
+            throw "Documentacao do Supervisor nao foi instalada no pacote."
+          }
       - name: Test installed package (Ubuntu)
         if: runner.os == 'Linux'
         shell: bash

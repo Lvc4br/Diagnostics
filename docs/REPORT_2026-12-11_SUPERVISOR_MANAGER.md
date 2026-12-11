@@ -1,0 +1,238 @@
+# Relatório de avanço — Supervisor e Manager MVP
+
+**Data:** 11/12/2026  
+**Repositório:** `Lvc4br/Diagnostics`  
+**Branch:** `feature/supervisor-manager-mvp`  
+**PR:** [#6 — Supervisor and Manager MVP prototypes](https://github.com/Lvc4br/Diagnostics/pull/6) — Draft  
+**Base:** `feature/reusable-sdk-package`
+
+## 1. Resumo executivo
+
+O projeto avançou além do Runtime. Foram adicionados dois componentes separados no repositório Diagnostics: um protótipo nativo de Supervisor para Windows e um núcleo offline do Manager. O objetivo desta etapa foi transformar a arquitetura documentada em componentes executáveis e testáveis, sem declarar o produto pronto para produção.
+
+**Estado validado:** o pacote Windows Runtime + Supervisor foi inspecionado no CI [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708); a integração Runtime → Supervisor v1 passou no E2E Windows x64. O protocolo v2 com identidade persistente, high-water mark e replay passou no E2E Windows x64, incluindo reinício do Runtime/Supervisor e preservação dos dois eventos sem duplicação ([run 48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593)). O Manager v2 importer passou em 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 no run [48855540979](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540979).
+
+O piloto CIO está fechado no CI: o executável empacotado contém a DLL, executou em modo headless e o Inspector confirmou exatamente os eventos de início e encerramento nos workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965). Teste interativo em estação EGT e medições de recursos ainda estão pendentes.
+
+## 2. Supervisor — implementação realizada
+
+Arquivos principais:
+- `supervisor/src/supervisor.cpp` — processo independente e servidor Named Pipe;
+- `supervisor/tests/supervisor_smoke.cpp` — cliente de teste que inicia o Supervisor e exercita o protocolo;
+- `supervisor/README.md` — limites e instruções;
+- `docs/SUPERVISOR_MVP_SPEC.md` — especificação e estado atualizado.
+
+Comportamento implementado:
+1. Processo independente, sem GUI e sem controlar o processo hospedeiro.
+2. Named Pipe local no namespace Diagnostics; clientes remotos são rejeitados.
+3. DACL restrita ao SID do usuário Windows que executa o Supervisor.
+4. SID do processo cliente comparado ao SID do Supervisor por meio da identidade do processo associado ao pipe.
+5. Frames binários fixos e versionados com IDs de instância/sessão, sequência, ID do evento, códigos allowlisted e CRC32.
+6. Journal separado `supervisor-events.bin`.
+7. ACK emitido somente depois de `WriteFile` e `FlushFileBuffers` retornarem sucesso.
+8. Smoke test realiza HELLO, envia um evento, recebe ACK e confirma a gravação do journal.
+
+### Validação
+
+Workflow [Runtime native POC — run 48845303480](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303480): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
+
+A ponte Runtime → Supervisor está implementada. O Runtime mantém identidade aleatória estável em `runtime-instance.bin`, usa a sequência persistente do journal e consulta no HELLO_ACK o high-water mark reconstruído pelo Supervisor. O worker reenvia registros pendentes em sequência, um por vez, sem carregar o histórico inteiro em memória. O protocolo v2 e o novo E2E de reinicialização passaram no CI Windows x64 no run [48855540832](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832). A falha encontrada foi corrigida abrindo o journal com acesso append-only, impedindo sobrescrita do primeiro evento ao reiniciar o Supervisor.
+
+Limites: autenticação atual verifica SID do mesmo usuário; ainda não existe segredo criptográfico/MAC por sessão. Deduplicação persistente verifica a última sequência comprometida; não existe índice histórico geral. CRC32 detecta corrupção acidental, não adulteração maliciosa. Quotas, reconciliação completa, recuperação de cauda corrompida, testes de queda de energia e medições em hardware EGT continuam pendentes.
+
+## 3. Manager — núcleo offline implementado
+
+Arquivos principais:
+- `manager/manager_core.py` — validação, armazenamento e autorização;
+- `manager/tests/test_manager_core.py` — testes automatizados;
+- `manager/README.md` — limites do protótipo;
+- `docs/MANAGER_MVP_SPEC.md` — contrato de dados e autorização;
+- `.github/workflows/manager-core.yml` — matriz automatizada.
+
+Comportamento implementado:
+1. Armazenamento local de metadados em SQLite e arquivos de dossiê separados.
+2. Envelope JSON versionado com allowlist estrita e limite de 4 MiB/10.000 eventos.
+3. Rejeição de campos desconhecidos, chaves JSON duplicadas, IDs de evento repetidos, códigos não permitidos e valores inválidos.
+4. Cópia de entrada e backup independentes.
+5. Verificação SHA-256 do pacote, cópia armazenada e backup.
+6. Autorização HMAC-SHA256 individual, vinculada ao ID/hash do pacote, versão do schema, backup ID e estados de validação/backup.
+7. Na verificação do token, o Manager revalida o estado no banco, a cópia recebida e o backup atual.
+8. O Manager nunca exclui arquivos. O chamador só pode considerar a exclusão do pacote exato se o token for válido e a verificação atual passar.
+
+### Validação
+
+Workflow [Manager core tests — run 48845303644](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303644): **success** nas seis combinações de sistema e Python: Windows/Ubuntu × Python 3.11, 3.12 e 3.13. A matriz executa seis casos de teste por combinação, incluindo autorização de pacote, rejeição de campos extras, duplicidade, código não permitido, backup adulterado e chaves JSON duplicadas.
+
+Correções encontradas durante os testes: conexões SQLite precisavam ser explicitamente fechadas para permitir limpeza de diretórios no Windows; isso foi corrigido e a matriz completa passou. Também foram adicionadas verificações para impedir autorização se o backup ou a cópia armazenada tiver sido alterada.
+
+Limites: o Manager ainda é apenas um núcleo local/offline. Não há listener HTTP, TLS, transporte remoto, autenticação multiusuário, RBAC, interface administrativa, repositório visual de projetos/dispositivos, catálogo de classificação, política de retenção, restauração testada ou trilha de auditoria exportável. A chave HMAC local ainda precisa de ACLs e ciclo de vida de produção. HMAC não cifra os dossiês.
+
+## 4. Correções do piloto CIO
+
+Repositório: `Lvc4br/ponte`, branch `feature/cio-diagnostics-pilot`, [PR #17](https://github.com/Lvc4br/ponte/pull/17).
+
+Correções feitas:
+- argumentos `--add-binary` do PyInstaller agora mantêm o caminho entre aspas, inclusive quando contém espaços;
+- verificação da DLL usa busca literal por `diagnostics_runtime.dll`, evitando erro de escape na expressão regular;
+- etapa de smoke usa `Start-Process -Wait -PassThru` para capturar o código de saída do executável GUI.
+
+Workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) passaram. A DLL foi confirmada dentro do bundle PyInstaller; o CIO.exe empacotado foi executado em modo headless; o Inspector validou exatamente dois eventos (início e encerramento); os testes automatizados passaram em seis combinações Windows/Ubuntu × Python 3.11/3.12/3.13. O artefato foi publicado. Permanecem pendentes teste interativo em estação EGT e medições de CPU, RAM e latência.
+
+## 5. Estrutura atual no repositório Diagnostics
+
+| Componente | Situação |
+|---|---|
+| Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
+| Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
+| Ponte Runtime → Supervisor | Protocolo v2 e replay após reinício aprovados no E2E Windows x64 ([48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593)) |
+| Manager core offline | Projetos/dispositivos, fila, CLI e importador Supervisor v2; 6/6 CI aprovadas no run 48852929794 |
+| Manager remoto/TLS | Pendente |
+| UI administrativa do Manager | Pendente |
+| Dossiê diário/emergência completo | Parcial/documentado; integração pendente |
+| Criptografia de conteúdo e assinatura | Pendente |
+| Autorização central de exclusão com backup/restore operacional | Protótipo local; integração final pendente |
+| Windows 7, x86 e hardware EGT | Não validados |
+
+## 6. Riscos e decisões que não devem ser confundidos
+
+- Um ACK do Supervisor confirma somente a persistência que o protótipo conseguiu executar no journal local; não significa backup central.
+- O Manager atual gera autorização com chave local. Não representa ainda uma identidade central remota nem substitui o processo de backup corporativo.
+- SHA-256 verifica integridade; HMAC autentica a autorização relativa à chave local; nenhum dos dois cifra o conteúdo.
+- `FlushFileBuffers` é usado como primitiva de persistência, mas não prova sobrevivência a toda falha física, cache de controlador ou perda de energia.
+- A execução em runner Windows x64 não prova compatibilidade com Windows 7, x86, servidores EGT ou computadores antigos.
+- O Diagnostics deve continuar passivo: não reiniciar, corrigir, encerrar ou controlar aplicações.
+- A exclusão local permanece bloqueada sem autorização específica e verificação das cópias centrais.
+
+## 7. Próximas etapas técnicas
+
+1. Implementar replay durável dos eventos locais não confirmados ao Supervisor após reconexão/reinício, com ACK persistente, deduplicação e reconciliação sem perda.
+2. Substituir a autenticação IPC provisória por segredo de sessão, MAC e proteção anti-replay; revisar ACLs e ciclo de vida de chaves.
+3. Implementar primeiro a autenticação IPC v3 entre Runtime e Supervisor com handoff seguro de segredo, HMAC-SHA-256, desafio/resposta e anti-replay; seguir o [projeto de autenticação](SUPERVISOR_IPC_AUTH_DESIGN.md). Depois, criar transporte Manager ← Supervisor/arquivo.
+4. Desenvolver a interface administrativa do Manager com projetos como repositórios, áreas Normal/Backup/Recorrentes, dispositivos, filtros e fila de prioridade.
+5. Acrescentar trilha de auditoria das mudanças de estado, política de retenção e teste real de restauração; validar autorização de exclusão ponta a ponta.
+6. Completar dossiês diários e de emergência, incluindo contexto permitido antes/durante/depois, sem conteúdo de engenharia ou dados pessoais.
+7. Medir CPU, memória, latência, tamanho e impacto em computadores representativos da EGT.
+8. Validar Windows 7 SP1, x86 e Windows Server como gates separados; não assumir compatibilidade a partir dos runners x64.
+9. Testar manualmente o CIO.exe em estação EGT, incluindo ausência/falha do Runtime e interação normal do aplicativo.
+
+## 8. Conclusão
+
+O Diagnostics já não é apenas Runtime: há um primeiro Supervisor independente funcional em CI e um núcleo Manager offline com validação, backup e autorização verificável. A arquitetura de três componentes começou a se materializar em código, com separação de responsabilidades e testes reproduzíveis.
+
+Ainda não existe fluxo integrado Runtime → Supervisor → Manager. A etapa seguinte deve priorizar a ponte e os controles de segurança/reconciliação antes de ampliar coleta ou transmitir dados. O produto permanece experimental e não deve ser implantado em produção.
+
+**PR de implementação:** [Diagnostics #6](https://github.com/Lvc4br/Diagnostics/pull/6) — Draft, sem merge.  
+**PR do piloto CIO:** [ponte #17](https://github.com/Lvc4br/ponte/pull/17) — Draft, sem merge.
+
+## 9. Addendum — Runtime/Supervisor bridge and Manager journal import
+
+**Updated:** 11/12/2026, later CI runs.
+
+### Runtime → Supervisor
+- Added the additive C ABI function `diag_supervisor_configure`; the caller supplies a local Diagnostics Named Pipe before emitting events.
+- Runtime persists the event locally first. Its worker then attempts a bounded Named Pipe exchange; the host caller does not perform IPC.
+- One short-lived session is used per event in this MVP. GUIDs identify Runtime instance, session and event. A valid ACK is required before `diag_status.supervisor_state` becomes NORMAL; connection/ACK failure marks it DEGRADED.
+- `diag_flush` continues to mean Runtime-local persistence only, not Supervisor ACK.
+- Added `supervisor/tests/runtime_supervisor_smoke.cpp`, which launches the real Supervisor, configures the Runtime, emits an event, waits for ACK, shuts down and verifies the independent 104-byte Supervisor frame.
+- CI run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142) passed Windows x64 and Ubuntu x64. The Windows job ran the Runtime → Supervisor end-to-end CTest; Ubuntu validated the portable Runtime build/tests, installation, consumer, ZIP and artifact. The Supervisor executable itself is Windows-only in this MVP. The Windows Test step passed with the end-to-end target registered.
+- The dedicated Manager importer matrix [48847051430](https://github.com/Lvc4br/Diagnostics/actions/runs/48847051430) passed all six combinations: Windows and Ubuntu with Python 3.11, 3.12 and 3.13.
+
+Limitations: one session per event is inefficient; no durable replay of unacknowledged prior events after process restart, no cryptographic session secret/MAC, no persistent anti-replay/deduplication, no journal reconciliation, and no Manager network transport. CRC32 is not cryptographic authentication. Windows 7/x86 and EGT hardware are not validated by this x64 test.
+
+### Supervisor → Manager offline ingestion
+- Added `manager/supervisor_import.py` and `DiagnosticsManager.ingest_supervisor_journal(...)`.
+- The importer parses exact 104-byte v1 EVENT frames and validates frame headers, CRC32, Runtime-instance consistency, unique session/event IDs, sequence, timestamps and allowlisted fields.
+- The caller must provide the configured anonymous installation UUID; the importer does not infer identity from hardware or machine/account data.
+- It sets protection state to UNKNOWN because the Supervisor wire frame does not carry a complete end-to-end protection snapshot.
+- Successful import enters the existing Manager validation, SQLite metadata, separate backup and SHA-256 verification path. The source journal is never deleted.
+- Added tests for successful import, truncated/corrupted frames, duplicate sessions, mixed Runtime instances, disallowed codes and Manager backup creation.
+- This is offline file ingestion, not live network delivery. It does not prove cryptographic authenticity of the Supervisor journal.
+
+### CIO pilot closure
+- CIO build workflow [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) passed all steps: DLL inside PyInstaller bundle, packaged executable headless self-test, Inspector validation and artifact publication.
+- Automated CIO tests [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) passed all six OS/Python combinations.
+- Published artifact ID: `16557071386`, name `CIO-Windows-Python313`, ZIP size 110,870,353 bytes. Downloaded and inspected ZIP contains `CIO.exe` (111,615,619 bytes), SHA-256 `a59c650e67193fd2abbd9eb553e4612ed480f61b52671bbbf6f2cd7ca9e4b60b`. The CI smoke validated the embedded DLL and two lifecycle events using the Inspector.
+- This closes the packaged CI smoke test, not a manual interactive test on an EGT workstation. The executable remains larger than the historical 100 MB goal; the base CIO already exceeds that target.
+
+
+## 10. Manager repository model — implementation added, CI pending
+
+The offline Manager core has been extended beyond package storage:
+
+- **Projects:** registration/listing by random UUID, unique short key and display name.
+- **Devices:** registration/listing by configured anonymous UUID, assigned to one active project. Identity is not inferred from hardware, username or hostname.
+- **Project-bound ingestion:** a package associated with a project is rejected unless its device is already registered to that project. Unassigned inbox ingestion remains available.
+- **Versioned event catalogue:** initial v1 labels for lifecycle, operation, warning, error and fatal event codes.
+- **Occurrence queue:** one occurrence per accepted event, linked to package/device/project, with priority derived from severity and states NEW, ACKNOWLEDGED, IN_PROGRESS and RESOLVED. The queue sorts by priority and event time.
+- **Administrative boundary:** occurrence state changes are Manager metadata only; no command is sent to the monitored application.
+- **Failure cleanup:** package and backup files created during ingestion are removed if the database transaction fails; partial files are removed if fsync fails.
+- **Local CLI:** `python -m manager.cli` supports initialization, project/device registration and listing, dossier/Supervisor import, prioritized queue listing, occurrence-state updates and package-specific deletion authorization (token only; no deletion).
+
+New/expanded tests cover project/device registration and listing, project-bound ingestion, priority sorting, catalogue labels, occurrence state changes, duplicate-event rollback cleanup and partial-file cleanup after a simulated fsync failure.
+
+The latest Manager CI run [48849066616](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066616) completed **success** in all six combinations: Windows and Ubuntu with Python 3.11, 3.12 and 3.13. This matrix includes the project/device registry, multiple-project association, occurrence priority queue, event catalogue labels, CLI, strict type/UUID validation and ingestion rollback tests. Do not mark this latest repository/queue increment as CI-approved until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs complete successfully.
+
+Still pending: visual Manager UI, branch-like areas (Normal/Backup/Recurring), user roles, audit history for state changes, central multi-installation device registry, retention/restore policy and live authenticated network transport.
+
+
+## 11. Portable Windows SDK package with Supervisor companion — packaging CI pending
+
+A Windows x64 Runtime package built after the Runtime → Supervisor bridge implementation passed CI run [48848202051](https://github.com/Lvc4br/Diagnostics/actions/runs/48848202051). The Windows and Ubuntu jobs completed build, tests, install, consumer and ZIP upload; the Windows end-to-end bridge test passed. The generated Windows ZIP was downloaded and inspected:
+- outer Actions artifact ZIP: 353,192 bytes; SHA-256 `ec70b0637b2ea18f51f029cbbcb61c8c7c1e054f8b13dd95ebc78d3ff90797c1`;
+- inner CPack ZIP: 356,486 bytes; SHA-256 `b1614405dc909a93fc94eeb178235306d4a93f077c9e72b12f88df133ff6c6b9`;
+- Runtime DLL: 254,976 bytes; SHA-256 `1b57bc359fff110ca9c5c8ddc6632bb9c5738d2320659ca1892e3ba8483e8b9f`.
+
+That inspected artifact contains the new Runtime bridge API but predates the latest CMake install change that adds `diagnostics_supervisor.exe` and bridge documentation to the Windows package. CMake and the Runtime workflow were then updated to install and explicitly verify the Supervisor binary and docs. The new package CI run [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708) completed **success** on Windows x64 and Ubuntu x64. The Windows job passed build, CTest (including Runtime → Supervisor E2E), installation, explicit checks for the installed Supervisor executable/docs, external CMake consumer, CPack ZIP and artifact upload. Ubuntu passed the portable Runtime build/tests, installation, consumer, ZIP and upload.
+
+
+### Final Windows Runtime + Supervisor package inspection
+
+- Actions artifact: [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708/artifacts/16557084990), ID `16557084990`, 468,678 bytes.
+- Outer artifact ZIP: SHA-256 `8a0b53eb4df67afe3ed0856afdb83d005f73f0a148715f76f15e99d9e23f4151`.
+- Inner CPack ZIP: 473,131 bytes; SHA-256 `cd8b1edb37465b06cb711c4a2b6068c269d6190415e5ad7e4d90a0fd3aa4c6c6`.
+- Contents inspected: Runtime DLL (254,976 bytes), Supervisor EXE (233,984 bytes), Inspector, C example, C ABI header, CMake package metadata and Supervisor/bridge documentation.
+- Runtime DLL SHA-256: `95f8154c490152ae5dd9b691fe51a42efd5e734430aa9a227a7d10d13680f309`.
+- Supervisor EXE SHA-256: `e806367e91d5bc74ecfb36679bdefe2ec898af0c8e84152dcbbf731c0a8295d1`.
+
+The inner package was downloaded, extracted and inspected. It now contains both Runtime and Supervisor. This validates package composition and CI integration, not manual installation on EGT machines or Windows 7/x86 compatibility.
+
+
+## 12. Durable Runtime → Supervisor replay — protocol v2 implementation in progress
+
+The previous bridge sent only newly emitted events and created a new random Runtime identity on every process start. That was insufficient for restart recovery. This increment changes the wire protocol and persistence behavior:
+
+- Runtime stores a random 128-bit installation identity in `runtime-instance.bin`, created once and reused after process restart. Invalid/truncated identity files fail closed; identity is not derived from hardware, user, hostname or network.
+- The persistent sequence in the Runtime journal is now the IPC sequence. Event identity is stable for the installation/sequence pair.
+- Protocol version was bumped from v1 to v2. HELLO_ACK returns the Supervisor journal's durable high-water sequence.
+- Supervisor scans its existing journal at startup, validates frame version/CRC, one Runtime identity and contiguous sequences, and reconstructs the high-water mark. It rejects gaps and can re-ACK an identical duplicate of its latest committed sequence without appending another copy.
+- Runtime worker streams local journal events one at a time after the Supervisor-reported high-water mark. It does not load the full history into memory. Supervisor outage leaves local events intact; retries use bounded one-second backoff. Host event submission does not perform IPC.
+- Manager's offline importer was upgraded to protocol v2, requiring contiguous sequences and stable event identities.
+- The end-to-end smoke test now covers an event confirmed by Supervisor, a second event persisted while Supervisor is offline, Runtime shutdown/reopen, Supervisor restart and replay of the pending event. It verifies the Supervisor journal has exactly two ordered records.
+
+### CI status for this increment
+
+- Ubuntu Runtime build, tests, install, external CMake consumer and ZIP passed in [run 48852198574](https://github.com/Lvc4br/Diagnostics/actions/runs/48852198574).
+- The first Windows build exposed a malformed assertion in the new replay smoke test; the assertion was corrected to compare fixed-size identities with `memcmp`.
+- The corrected Runtime workflow [48854903739](https://github.com/Lvc4br/Diagnostics/actions/runs/48854903739) passed Windows x64 build, CTest, installed-package smoke test, external CMake consumer, ZIP creation and artifact upload. Ubuntu x64 passed build, tests, install, consumer, ZIP and upload. The Windows replay E2E test step passed.
+- Manager v2 importer and expanded Manager tests passed all six Windows/Ubuntu × Python 3.11/3.12/3.13 combinations in [run 48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
+- Protocol and acceptance design: [durable replay design](DURABLE_SUPERVISOR_REPLAY_DESIGN.md).
+
+### Remaining limitations
+
+- Supervisor high-water mark is authoritative; Runtime does not maintain a separate durable ACK watermark. If Supervisor is unavailable, Runtime retains all local events and waits for a later HELLO handshake.
+- Current duplicate verification covers the latest committed sequence only. General historical deduplication index and multi-Runtime Supervisor journal multiplexing are not implemented.
+- IPC still relies on same-user SID checks and CRC32; no cryptographic session secret, MAC, AEAD or cryptographic anti-replay.
+- Supervisor journal corruption/truncated tail fails closed; automatic quarantine/recovery is not yet integrated.
+- Existing v1 Supervisor journals are not silently migrated to v2. Preserve them and use a fresh versioned journal or a separately reviewed migration.
+- Windows 7, x86, Windows Server and EGT hardware remain unvalidated.
+
+
+### Artifact v2 inspecionado — 11/12/2026
+
+- Actions artifact: [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832/artifacts/16559839467), ID `16559839467`, 486.667 bytes.
+- ZIP interno Runtime + Supervisor: 491.097 bytes; SHA-256 `2b0f087b30e70cda81d6fa18a7f7acd4756da07483cff7e5fdb660036410de34`.
+- Runtime DLL: 258.560 bytes; SHA-256 `f2ed61221e7479019aad4b16fabfb4c62427d3ffb491a679dbd82c8443aa503f`.
+- Supervisor EXE: 267.776 bytes; SHA-256 `3b3f35ed0c0a13a15e53843ab4bc8de7e48a836c1435de0e744879207db8b5b4`.
+- Inspector EXE: 281.600 bytes; SHA-256 `302588490a62e88fc590d2300f714d0c3c3677dae466639bd8bb104480e25ab5`.
+- O pacote foi baixado, extraído e inspecionado; contém Runtime, Supervisor, Inspector, exemplo, header C ABI, CMake exports e documentação.
+- O pacote Linux deste workflow continua Runtime-only; o Supervisor é Windows-only nesta versão.
