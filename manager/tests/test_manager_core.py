@@ -62,5 +62,58 @@ class ManagerCoreTests(unittest.TestCase):
                 manager.ingest(source)
 
 
+    def test_project_device_registry_and_priority_queue(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = dossier()
+            data["events"].append({
+                "event_id": str(uuid.uuid4()), "event_code": 7, "severity": 4,
+                "timestamp_utc": 1797000001, "operation_code": 0, "result_code": -1,
+                "duration_ms": 12, "protection_state": "UNKNOWN"
+            })
+            source = Path(temp) / "dossier.json"
+            source.write_text(json.dumps(data), encoding="utf-8")
+            manager = DiagnosticsManager(Path(temp) / "manager")
+            project = manager.register_project("cio", "CIO")
+            manager.register_device(project["project_id"], data["device_id"])
+            result = manager.ingest(source, project_id=project["project_id"])
+            queue = manager.list_occurrences(project_id=project["project_id"])
+            self.assertEqual(len(queue), 2)
+            self.assertEqual(queue[0]["severity"], 4)
+            self.assertGreater(queue[0]["priority"], queue[1]["priority"])
+            manager.update_occurrence_state(queue[0]["occurrence_id"], "ACKNOWLEDGED")
+            updated = manager.list_occurrences(project_id=project["project_id"])
+            self.assertEqual(
+                next(item for item in updated if item["occurrence_id"] == queue[0]["occurrence_id"])["state"],
+                "ACKNOWLEDGED",
+            )
+
+    def test_project_ingestion_rejects_unregistered_device(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = dossier()
+            source = Path(temp) / "dossier.json"
+            source.write_text(json.dumps(data), encoding="utf-8")
+            manager = DiagnosticsManager(Path(temp) / "manager")
+            project = manager.register_project("ged", "GED")
+            with self.assertRaises(ManagerError):
+                manager.ingest(source, project_id=project["project_id"])
+            self.assertFalse((Path(temp) / "manager" / "incoming" / f"{data['package_id']}.json").exists())
+
+    def test_duplicate_event_ingestion_cleans_orphaned_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            first = dossier("pkg_test_0001")
+            source1 = Path(temp) / "first.json"
+            source1.write_text(json.dumps(first), encoding="utf-8")
+            manager = DiagnosticsManager(Path(temp) / "manager")
+            manager.ingest(source1)
+            second = dossier("pkg_test_0002")
+            second["events"][0]["event_id"] = first["events"][0]["event_id"]
+            source2 = Path(temp) / "second.json"
+            source2.write_text(json.dumps(second), encoding="utf-8")
+            with self.assertRaises(Exception):
+                manager.ingest(source2)
+            self.assertFalse((Path(temp) / "manager" / "incoming" / "pkg_test_0002.json").exists())
+            backup_files = list((Path(temp) / "manager" / "backups").glob("*.json"))
+            self.assertEqual(len(backup_files), 1)
+
 if __name__ == "__main__":
     unittest.main()
