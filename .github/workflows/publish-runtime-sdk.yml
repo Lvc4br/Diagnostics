@@ -1,0 +1,63 @@
+name: Publish experimental Runtime SDK asset
+
+on:
+  push:
+    branches:
+      - feature/reusable-sdk-package
+    paths:
+      - "runtime/**"
+      - "include/diagnostics/**"
+      - "cmake/**"
+      - ".github/workflows/publish-runtime-sdk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-sdk-release:
+    name: Build and publish Windows x64 SDK prerelease
+    runs-on: windows-latest
+    steps:
+      - name: Checkout exact source revision
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S runtime -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install portable package
+        run: cmake --install build --config Release --prefix package-root
+
+      - name: Prepare versioned DLL asset
+        shell: pwsh
+        run: |
+          $dll = "package-root/bin/diagnostics_runtime.dll"
+          if (!(Test-Path $dll)) {
+            throw "Runtime DLL was not produced."
+          }
+          $hash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  diagnostics_runtime.dll" | Set-Content -Encoding ascii diagnostics_runtime.dll.sha256
+          "Source commit: $env:GITHUB_SHA`nSHA-256: $hash" | Set-Content -Encoding utf8 release-notes.txt
+          Get-Item $dll | Select-Object Name, Length
+          Get-Content diagnostics_runtime.dll.sha256
+
+      - name: Publish experimental prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: runtime-v0.1.0-experimental-ci1
+          target_commitish: ${{ github.sha }}
+          name: Diagnostics Runtime 0.1.0 experimental — Windows x64
+          prerelease: true
+          draft: false
+          make_latest: false
+          body_path: release-notes.txt
+          files: |
+            package-root/bin/diagnostics_runtime.dll
+            package-root/include/diagnostics/diagnostics.h
+            diagnostics_runtime.dll.sha256
