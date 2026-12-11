@@ -30,5 +30,17 @@ int main(int argc, char** argv) {
     printf("persisted=%llu event_id=%llu\n", (unsigned long long)status.persisted_events, (unsigned long long)id);
     rc = diag_shutdown(&handle, 5000);
     if (rc != DIAG_OK || handle != NULL) { fprintf(stderr, "shutdown failed: %d\n", (int)rc); return 7; }
+    /* Reopen the journal and verify the durable event survived restart. */
+    rc = diag_initialize(&config, &handle);
+    if (rc != DIAG_OK) { fprintf(stderr, "reinitialize failed: %d\n", (int)rc); return 8; }
+    status.struct_size = (uint32_t)sizeof(status);
+    rc = diag_get_status(handle, &status);
+    if (rc != DIAG_OK || status.persisted_events < 1 || status.pending_events != 0) {
+        fprintf(stderr, "recovery check failed: %d\n", (int)rc);
+        diag_shutdown(&handle, 5000);
+        return 9;
+    }
+    rc = diag_shutdown(&handle, 5000);
+    if (rc != DIAG_OK || handle != NULL) { fprintf(stderr, "second shutdown failed: %d\n", (int)rc); return 10; }
     return 0;
 }
