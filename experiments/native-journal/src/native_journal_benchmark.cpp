@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -6,8 +7,10 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 #include <sqlite3.h>
 
@@ -297,7 +300,8 @@ static bool sqlite_integrity_check(const fs::path& path) {
 }
 
 static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database,
-        bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok) {
+        bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok,
+        bool& concurrent_writers_ok) {
     integrity_ok = sqlite_integrity_check(database);
 
     const fs::path corrupted = root / "events-corrupted.sqlite3";
@@ -337,7 +341,86 @@ static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database
     const bool integrity_after_reopen = sqlite_integrity_check(interrupted);
     sqlite3_close(db);
     uncommitted_rollback_ok = row_ok && integrity_after_reopen;
-    return integrity_ok && corruption_detected && uncommitted_rollback_ok;
+    concurrent_writers_ok = sqlite_concurrent_writer_test(root / "concurrent-writers.sqlite3");
+    return integrity_ok && corruption_detected && uncommitted_rollback_ok && concurrent_writers_ok;
+}
+
+
+static bool sqlite_concurrent_writer_test(const fs::path& path) {
+    constexpr int writers = 4;
+    constexpr int events_per_writer = 250;
+    sqlite3* setup_db = nullptr;
+    if (sqlite3_open(path.string().c_str(), &setup_db) != SQLITE_OK) {
+        if (setup_db) sqlite3_close(setup_db);
+        return false;
+    }
+    char* err = nullptr;
+    const char* setup = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"
+                        "CREATE TABLE events(sequence INTEGER PRIMARY KEY, writer_id INTEGER NOT NULL);";
+    if (sqlite3_exec(setup_db, setup, nullptr, nullptr, &err) != SQLITE_OK) {
+        sqlite3_free(err); sqlite3_close(setup_db); return false;
+    }
+    sqlite3_close(setup_db);
+
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> workers;
+    for (int writer = 0; writer < writers; ++writer) {
+        workers.emplace_back([&, writer]() {
+            sqlite3* db = nullptr;
+            if (sqlite3_open(path.string().c_str(), &db) != SQLITE_OK) {
+                if (db) sqlite3_close(db);
+                ok.store(false); return;
+            }
+            sqlite3_busy_timeout(db, 10000);
+            sqlite3_exec(db, "PRAGMA synchronous=FULL", nullptr, nullptr, nullptr);
+            sqlite3_stmt* stmt = nullptr;
+            if (sqlite3_prepare_v2(db, "INSERT INTO events(sequence,writer_id) VALUES(?,?)",
+                                   -1, &stmt, nullptr) != SQLITE_OK) {
+                sqlite3_close(db); ok.store(false); return;
+            }
+            for (int first = 0; first < events_per_writer; first += 25) {
+                if (sqlite3_exec(db, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) != SQLITE_OK) {
+                    ok.store(false); break;
+                }
+                bool batch_ok = true;
+                for (int i = first; i < std::min(first + 25, events_per_writer); ++i) {
+                    const sqlite3_int64 sequence =
+                        static_cast<sqlite3_int64>(writer * events_per_writer + i + 1);
+                    sqlite3_bind_int64(stmt, 1, sequence);
+                    sqlite3_bind_int(stmt, 2, writer);
+                    if (sqlite3_step(stmt) != SQLITE_DONE) batch_ok = false;
+                    sqlite3_reset(stmt);
+                    sqlite3_clear_bindings(stmt);
+                    if (!batch_ok) break;
+                }
+                if (!batch_ok || sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
+                    sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+                    ok.store(false); break;
+                }
+            }
+            sqlite3_finalize(stmt);
+            sqlite3_close(db);
+        });
+    }
+    for (auto& worker : workers) worker.join();
+    if (!ok.load()) return false;
+
+    sqlite3* verify = nullptr;
+    if (sqlite3_open_v2(path.string().c_str(), &verify, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        if (verify) sqlite3_close(verify);
+        return false;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    bool counts_ok = false;
+    if (sqlite3_prepare_v2(verify,
+            "SELECT COUNT(*), COUNT(DISTINCT sequence) FROM events", -1, &stmt, nullptr) == SQLITE_OK &&
+        sqlite3_step(stmt) == SQLITE_ROW) {
+        counts_ok = sqlite3_column_int(stmt, 0) == writers * events_per_writer &&
+                    sqlite3_column_int(stmt, 1) == writers * events_per_writer;
+    }
+    if (stmt) sqlite3_finalize(stmt);
+    sqlite3_close(verify);
+    return counts_ok && sqlite_integrity_check(path);
 }
 
 static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
@@ -406,8 +489,9 @@ int main(int argc, char** argv) {
     bool truncation_ok = false, crc_ok = false, jsonl_tail_ok = false;
     if (!run_recovery_self_tests(root, count, truncation_ok, crc_ok, jsonl_tail_ok)) return 6;
     bool sqlite_integrity_ok = false, sqlite_corruption_detected = false, sqlite_rollback_ok = false;
+    bool sqlite_concurrent_writers_ok = false;
     if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
-            sqlite_corruption_detected, sqlite_rollback_ok)) return 7;
+            sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok)) return 7;
 
     std::ofstream out(output);
     if (!out) return 5;
@@ -420,6 +504,7 @@ int main(int argc, char** argv) {
         << "},\"sqlite_self_tests\":{\"integrity_check\":" << (sqlite_integrity_ok ? "true" : "false")
         << ",\"corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
         << ",\"uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
+        << ",\"concurrent_writers\":" << (sqlite_concurrent_writers_ok ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
