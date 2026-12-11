@@ -216,10 +216,21 @@ A proposta GCC como principal, MSVC para validação e Clang como complemento pe
 - [x] Propor concorrência thread-safe com fila limitada e espera de flush limitada.
 - [x] Adicionar cabeçalho público C experimental.
 - [x] Adicionar smoke tests de compilação C e C++ e workflow Linux/MSVC.
-- [ ] Executar e revisar CI; corrigir avisos/erros de compilador.
+- [x] Executar CI do cabeçalho em Linux/GCC x64, Windows/MSVC x64 e Windows/MSVC x86.
 - [ ] Implementar a DLL Runtime mínima.
 - [ ] Testar ABI x86 e x64 e layout das estruturas.
 - [ ] Testar integração Python via ctypes.
 - [ ] Aprovar formalmente e congelar ABI v0.1 após evidências.
 
 **Limite desta entrega:** o cabeçalho e os testes de compilação não representam Runtime funcional nem validam persistência, concorrência real, desempenho, compatibilidade Windows 7 ou segurança. O contrato permanece experimental.
+
+
+## Atualização — persistência local
+
+- [x] Comparar conceitualmente binário append-only, SQLite e JSONL.
+- [x] Documentar requisitos de framing, durabilidade e recuperação.
+- [ ] Implementar protótipos equivalentes dos backends.
+- [ ] Medir latência, throughput, footprint, consumo e recuperação.
+- [ ] Escolher e versionar o formato de journal com base em evidências.
+
+A proposta do journal binário append-only é hipótese para prova de conceito. ZIP continua sendo formato de empacotamento, não journal ativo. A CI do cabeçalho passou em Linux x64, Windows x64 e Windows x86, mas ainda não existe DLL Runtime funcional.
