@@ -1,6 +1,6 @@
 # Durable Runtime → Supervisor replay — design proposal
 
-**Status:** design baseline for the next implementation increment; not yet implemented or validated.
+**Status:** implementation underway in `runtime/src/runtime.cpp` and `supervisor/src/supervisor.cpp`; CI and restart fault tests are pending. This design remains the acceptance baseline.
 
 ## 1. Objective
 
@@ -102,3 +102,14 @@ B. Extend the wire protocol to carry persistent sequence/event identity and an e
 C. Add Supervisor startup journal scan, high-water reconstruction and safe deduplication.
 D. Refactor Runtime worker to stream replay before live events, with bounded retry/backoff.
 E. Add fault-injection E2E tests and measure CPU, memory, disk I/O and latency.
+
+
+## Implementation progress
+
+- Stage A: random stable Runtime installation ID is stored in `runtime-instance.bin`; existing file size/content is validated and invalid identity state fails closed.
+- Stage B: wire protocol bumped to v2; event sequence is the Runtime journal sequence, event identity is stable from installation identity + sequence, and HELLO_ACK reports Supervisor's durable high-water mark.
+- Stage C: Supervisor scans its journal at startup, validates contiguous sequence and identity, reconstructs high-water state, rejects gaps, and re-ACKs a matching duplicate of the last committed event without appending it again.
+- Stage D: Runtime worker streams local journal records one at a time after the remote high-water mark and retries with a one-second bounded polling interval. Live events are still persisted locally before forwarding.
+- Stage E: end-to-end smoke test now exercises Runtime restart, Supervisor restart, one event committed before interruption and a second event replayed after reconnection. CI must pass before this behavior is considered validated.
+
+Known limitation: Supervisor's current duplicate check proves the latest committed record only. The Runtime's ordered stop-and-wait protocol plus HELLO high-water handshake avoids requesting older sequences. General multi-client deduplication, a persistent event index, cryptographic authentication and robust torn-tail repair remain separate work.
