@@ -13,14 +13,15 @@ Este plano é um compromisso de escopo para uma primeira entrega utilizável. N�
 3. **Persistência local**, com eventos permitidos, sequência, integridade e recuperação segura de segmento danificado. O backend será escolhido após a rodada final de comparação e testes; SQLite é candidato forte, não decisão antecipada.
 4. **Diagnostics Inspector**, utilitário simples para consultar sessões, eventos, falhas, integridade e estado de proteção. Não será o Manager central completo.
 5. **Aplicação de exemplo**, com integração C/C++ demonstrando inicialização, emissão de evento, flush, consulta de status e encerramento.
-6. **Pacote portátil de teste**, sem exigir instalação administrativa quando tecnicamente possível, acompanhado de instruções, limitações conhecidas e hashes dos artefatos.
+6. **Pacote SDK portátil reutilizável**, com Runtime, header C ABI, export CMake, exemplo C, Inspector e ZIP, sem exigir instalação administrativa quando tecnicamente possível, acompanhado de instruções, limitações conhecidas e hashes dos artefatos.
+7. **Piloto CIO**, primeiro consumidor real via adaptador `ctypes`, com eventos de ciclo de vida e comportamento degradado seguro quando o Runtime não estiver presente.
 
 ### Fora do escopo desta entrega
 
 - Manager central multiaplicação/multidispositivo.
 - Transmissão para servidor, nuvem ou telemetria externa.
 - Interface administrativa completa.
-- Integração automática com CIO, GED, Ponte ou outros executáveis reais.
+- Integrações de produção com GED, Ponte e outros executáveis. O piloto inicial do CIO é permitido, mas não será considerado integração de produção.
 - Garantia de compatibilidade com toda versão do Windows, x86 e x64 simultaneamente, ou com todos os PCs antigos antes dos testes em hardware representativo.
 - Certificação ISO 9001 ou alegação de conformidade/certificação.
 
@@ -87,3 +88,14 @@ Cada marco será reportado como **implementado**, **CI aprovado**, **artefato in
 - Inspector: utilitário CLI somente leitura criado para validar e listar metadados do journal; aguardando CI.
 - Limitações ainda abertas: Runtime não tem Supervisor/IPC, rotação/quarentena integrada, criptografia, Manager, política de retenção nem teste em Windows 7/x86/hardware EGT.
 - Pacote portátil de beta e teste em máquina limpa: ainda não entregues.
+
+
+## 8. Atualização — pacote reutilizável e piloto CIO
+
+- Criada branch `feature/reusable-sdk-package` e PR draft #5 para o Diagnostics.
+- O CMake instala/exporta o alvo `Diagnostics::Runtime`, header C ABI e metadados `find_package`; consumidor C externo foi adicionado para validar descoberta e link.
+- CI foi ampliado para validar instalação, smoke test do pacote, consumidor CMake externo e ZIP em Windows/Ubuntu. A primeira rodada identificou ajustes necessários no workflow/CPack; a rodada corrigida ainda está em execução.
+- Criada branch `feature/cio-diagnostics-pilot` e PR draft #17 no CIO.
+- O CIO tem adaptador opcional `ctypes`, valida versão ABI, registra início/encerramento e não falha quando a DLL não existe. O build inclui a DLL quando fornecida em `vendor/diagnostics/diagnostics_runtime.dll`.
+- O pacote nativo ainda não foi inspecionado como ZIP final nem executado dentro do CIO. A integração efetiva permanece pendente de CI verde, artefato disponível e teste ponta a ponta.
+- A compatibilidade para servidores é pela biblioteca carregada dentro de cada processo e diretório de dados independente; o pacote atual não instala um serviço/daemon e não substitui o Supervisor, ainda pendente.
