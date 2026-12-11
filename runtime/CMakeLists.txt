@@ -93,6 +93,13 @@ if(WIN32)
   add_test(NAME supervisor_named_pipe_smoke
     COMMAND supervisor_smoke $<TARGET_FILE:diagnostics_supervisor>
             ${CMAKE_CURRENT_BINARY_DIR}/supervisor-smoke-data)
+  add_executable(runtime_supervisor_smoke ../supervisor/tests/runtime_supervisor_smoke.cpp)
+  target_include_directories(runtime_supervisor_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+  target_link_libraries(runtime_supervisor_smoke PRIVATE diagnostics_runtime)
+  target_compile_options(runtime_supervisor_smoke PRIVATE /W4 /permissive-)
+  add_test(NAME runtime_to_supervisor_end_to_end
+    COMMAND runtime_supervisor_smoke $<TARGET_FILE:diagnostics_supervisor>
+            ${CMAKE_CURRENT_BINARY_DIR}/runtime-supervisor-smoke-data)
 endif()
 
 enable_testing()
