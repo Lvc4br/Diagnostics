@@ -12,12 +12,12 @@ from manager.supervisor_import import (
 )
 
 
-def frame(*, instance=None, session=None, event=None, code=1, timestamp=1797000000123):
+def frame(*, instance=None, session=None, event=None, sequence=1, code=1, timestamp=1797000000123):
     instance = instance or uuid.uuid4().bytes
     session = session or uuid.uuid4().bytes
-    event = event or uuid.uuid4().bytes
+    event = event or instance[:8] + struct.pack("<Q", sequence)
     raw = FRAME.pack(
-        MAGIC, VERSION, EVENT_TYPE, FRAME.size, instance, session, 1, event,
+        MAGIC, VERSION, EVENT_TYPE, FRAME.size, instance, session, sequence, event,
         timestamp, code, 1, 0, 0, 0, 0,
     )
     return raw[:-4] + struct.pack("<I", zlib.crc32(raw[:-4]) & 0xFFFFFFFF)
@@ -48,16 +48,27 @@ class SupervisorImportTests(unittest.TestCase):
         session = uuid.uuid4().bytes
         with self.assertRaises(SupervisorImportError):
             supervisor_journal_to_dossier(
-                frame(instance=instance, session=session) +
-                frame(instance=instance, session=session),
+                frame(instance=instance, session=session, sequence=1) +
+                frame(instance=instance, session=session, sequence=2),
                 device_id=str(uuid.uuid4()),
             )
         with self.assertRaises(SupervisorImportError):
             supervisor_journal_to_dossier(
-                frame(instance=uuid.uuid4().bytes) +
-                frame(instance=uuid.uuid4().bytes),
+                frame(instance=uuid.uuid4().bytes, sequence=1) +
+                frame(instance=uuid.uuid4().bytes, sequence=2),
                 device_id=str(uuid.uuid4()),
             )
+
+    def test_imports_multiple_events_with_contiguous_runtime_sequences(self):
+        instance = uuid.uuid4().bytes
+        journal = (
+            frame(instance=instance, sequence=1, code=1) +
+            frame(instance=instance, sequence=2, code=7) +
+            frame(instance=instance, sequence=3, code=6)
+        )
+        dossier = supervisor_journal_to_dossier(journal, device_id=str(uuid.uuid4()))
+        self.assertEqual([event["event_code"] for event in dossier["events"]], [1, 7, 6])
+        self.assertEqual(len({event["event_id"] for event in dossier["events"]}), 3)
 
     def test_rejects_unallowlisted_event_and_invalid_device_identity(self):
         with self.assertRaises(SupervisorImportError):
