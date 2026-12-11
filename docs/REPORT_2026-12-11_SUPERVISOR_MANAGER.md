@@ -34,7 +34,7 @@ Comportamento implementado:
 
 ### Validação
 
-Workflow [Runtime native POC — run 48845020542](https://github.com/Lvc4br/Diagnostics/actions/runs/48845020542): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
+Workflow [Runtime native POC — run 48845303480](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303480): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
 
 Limites: Runtime ainda não abre conexão com Supervisor. O cliente de smoke simula a futura ponte. A autenticação atual verifica SID do mesmo usuário; ainda não existe handshake criptográfico com segredo fresco por sessão. Não há replay/deduplicação após reinício, quotas, reconciliação entre journals, recuperação de corrupção, testes de queda de energia ou medição de impacto em hardware EGT. CRC32 detecta corrupção acidental, não adulteração maliciosa.
 
@@ -59,7 +59,7 @@ Comportamento implementado:
 
 ### Validação
 
-Workflow [Manager core tests — run 48845042451](https://github.com/Lvc4br/Diagnostics/actions/runs/48845042451): **success** nas seis combinações de sistema e Python: Windows/Ubuntu × Python 3.11, 3.12 e 3.13. A matriz executa seis casos de teste por combinação, incluindo autorização de pacote, rejeição de campos extras, duplicidade, código não permitido, backup adulterado e chaves JSON duplicadas.
+Workflow [Manager core tests — run 48845303644](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303644): **success** nas seis combinações de sistema e Python: Windows/Ubuntu × Python 3.11, 3.12 e 3.13. A matriz executa seis casos de teste por combinação, incluindo autorização de pacote, rejeição de campos extras, duplicidade, código não permitido, backup adulterado e chaves JSON duplicadas.
 
 Correções encontradas durante os testes: conexões SQLite precisavam ser explicitamente fechadas para permitir limpeza de diretórios no Windows; isso foi corrigido e a matriz completa passou. Também foram adicionadas verificações para impedir autorização se o backup ou a cópia armazenada tiver sido alterada.
 
