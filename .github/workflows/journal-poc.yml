@@ -1,0 +1,35 @@
+name: Journal backend prototype
+
+on:
+  push:
+    paths:
+      - "experiments/journal/**"
+      - "tests/journal/**"
+      - ".github/workflows/journal-poc.yml"
+  pull_request:
+    paths:
+      - "experiments/journal/**"
+      - "tests/journal/**"
+      - ".github/workflows/journal-poc.yml"
+
+jobs:
+  prototype:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run journal format tests
+        run: python -m unittest discover -s tests/journal -v
+      - name: Run comparative prototype
+        run: python experiments/journal/benchmark.py --events 10000 --batch 100 --output journal-results.json
+      - name: Upload raw benchmark result
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-results-${{ matrix.os }}
+          path: journal-results.json
