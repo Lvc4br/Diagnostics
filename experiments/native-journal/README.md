@@ -73,3 +73,14 @@ CI run 48819395760 passed on Ubuntu x64/GCC and Windows x64/MSVC. For both binar
 Both artifacts report `binary_forced_termination_releases_lock=true` and `jsonl_forced_termination_releases_lock=true`. They also retain passing multi-process writes, JSONL incomplete-tail detection, SQLite concurrency/integrity checks, and recovery of all 20,000 benchmark events.
 
 This demonstrates OS lock release after owner-process termination in these same-host CI tests. It does **not** prove atomic rollback of a partially written batch, power-loss durability, hardware-failure behavior, or network-share semantics. Next: add a bounded lock-acquisition timeout test with a watchdog and guaranteed cleanup, then controlled write/sync failure tests. No backend is selected.
+
+
+## Bounded lock acquisition timeout — passed
+
+CI run 48821147812 passed on Ubuntu x64/GCC and Windows x64/MSVC. With a child process holding the exclusive sidecar lock, the test repeatedly attempts nonblocking acquisition until the configured 250 ms deadline. It requires acquisition to remain blocked and measured elapsed time to stay between 200 ms and 1,500 ms, then forcibly terminates the lock owner and verifies release.
+
+Both artifacts report `binary_lock_timeout_bounded=true` and `jsonl_lock_timeout_bounded=true`, alongside the forced-termination lock-release checks and prior multiprocess/recovery checks.
+
+This validates bounded waiting in the experiment, not a production Runtime timeout policy. Production semantics still need explicit retry, cancellation, queue, and host-nonblocking rules. Same-host local-filesystem limitation remains; no power-loss, partial-batch atomicity, or network-share claim is made.
+
+Next: inject controlled write and sync failures through a test I/O abstraction, distinguishing accepted, written, synchronized, and recoverable records. No backend is selected.
