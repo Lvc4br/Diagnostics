@@ -39,3 +39,12 @@ Windows CI uses the runner's vcpkg SQLite package; Ubuntu CI uses the distributi
 - Built-in fault checks append a truncated binary tail, flip a byte to trigger CRC failure, and append an incomplete JSONL tail. CI run 48798748716 passed these checks on Ubuntu x64 and Windows x64, retaining the complete preceding records.
 - CPU/RAM and executable/dependency footprint are not measured yet. SQLite self-tests now check PRAGMA integrity_check, detection after truncating a database copy, and rollback of an uncommitted transaction when the connection closes; all checks passed on Ubuntu x64 and Windows x64 in CI run 48798748716; the concurrent-writer test passed on both in run 48799520182, and the concurrent reader/writer test passed on both in run 48800305774. These are controlled logical tests, not power-loss or abrupt-process-crash tests.
 - The benchmark is exploratory. Do not select the Runtime backend or claim production durability from these results.
+
+
+## SQLite multi-process validation
+
+CI run 48810272826 passed on Ubuntu x64 (GCC) and Windows x64 (MSVC). Four independent child processes, each with its own SQLite connection, wrote 250 rows each (1,000 total) using WAL, `synchronous=FULL`, a 15-second busy timeout, and 25-row transactions. The test verified 1,000 rows, 1,000 unique sequence values, and `PRAGMA integrity_check = ok`.
+
+The first Windows attempt failed while launching child processes through `std::system` because of Windows command-line quoting/path handling. The launcher was changed to `CreateProcessW` on Windows; Linux retains its platform-specific launcher. The corrected run passed on both CI platforms.
+
+This is evidence for SQLite multi-process writers on one CI host, not cross-machine/network-share coordination or proof against power loss, hardware failure, disk-full conditions, or all crash points. Binary and JSONL do not yet have a tested multi-process locking protocol. Do not enable multiple writers for those files until an explicit cross-platform coordination design is implemented and tested. This experiment still does not select the Runtime backend.
