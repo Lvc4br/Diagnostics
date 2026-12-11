@@ -79,6 +79,7 @@ class ManagerCoreTests(unittest.TestCase):
             queue = manager.list_occurrences(project_id=project["project_id"])
             self.assertEqual(len(queue), 2)
             self.assertEqual(queue[0]["severity"], 4)
+            self.assertEqual(queue[0]["event_label"], "Falha fatal")
             self.assertGreater(queue[0]["priority"], queue[1]["priority"])
             manager.update_occurrence_state(queue[0]["occurrence_id"], "ACKNOWLEDGED")
             updated = manager.list_occurrences(project_id=project["project_id"])
