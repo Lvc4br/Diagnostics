@@ -81,6 +81,7 @@ include(CPack)
 
 if(WIN32)
   add_executable(diagnostics_supervisor ../supervisor/src/supervisor.cpp)
+  target_compile_definitions(diagnostics_supervisor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
   target_link_libraries(diagnostics_supervisor PRIVATE advapi32)
 
