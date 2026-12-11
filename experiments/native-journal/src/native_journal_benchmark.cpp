@@ -962,7 +962,8 @@ static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
  
 static bool io_failure_self_tests(const fs::path& root,
         bool& write_failure_detected, bool& partial_record_recovered,
-        bool& sync_failure_not_confirmed) {
+        bool& sync_failure_not_confirmed, bool& jsonl_partial_record_recovered,
+        bool& jsonl_sync_failure_not_confirmed) {
     // A failed open/write must be reported as failure, never as persisted.
     const fs::path missing_parent = root / "missing-parent" / "cannot-write.bin";
     {
@@ -1005,7 +1006,43 @@ static bool io_failure_self_tests(const fs::path& root,
     recovered = 0; damaged = false;
     recover_binary(sync, recovered, damaged);
     sync_failure_not_confirmed = write_ok && !sync_ok && recovered == 1 && !damaged;
-    return write_failure_detected && partial_record_recovered && sync_failure_not_confirmed;
+
+    // JSONL: retain the complete first line and reject a deliberately incomplete
+    // second line (missing its terminating newline).
+    const fs::path jsonl_partial = root / "fault-partial.jsonl";
+    const std::string first_line = json_event(make_event(1));
+    const std::string second_line = json_event(make_event(2));
+    {
+        std::ofstream out(jsonl_partial, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(first_line.data(), static_cast<std::streamsize>(first_line.size()));
+        out.write(second_line.data(), 19);
+        out.flush();
+        if (!out) return false;
+    }
+    recovered = 0; damaged = false;
+    recover_jsonl(jsonl_partial, recovered, damaged);
+    jsonl_partial_record_recovered = recovered == 1 && damaged;
+
+    // As above, injected sync failure must not become a durable acknowledgement.
+    const fs::path jsonl_sync = root / "fault-sync.jsonl";
+    bool jsonl_write_ok = false;
+    {
+        std::ofstream out(jsonl_sync, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(first_line.data(), static_cast<std::streamsize>(first_line.size()));
+        out.flush();
+        jsonl_write_ok = static_cast<bool>(out);
+    }
+    const bool jsonl_sync_ok = jsonl_write_ok && durable_sync(jsonl_sync, true);
+    recovered = 0; damaged = false;
+    recover_jsonl(jsonl_sync, recovered, damaged);
+    jsonl_sync_failure_not_confirmed = jsonl_write_ok && !jsonl_sync_ok &&
+        recovered == 1 && !damaged;
+
+    return write_failure_detected && partial_record_recovered &&
+        sync_failure_not_confirmed && jsonl_partial_record_recovered &&
+        jsonl_sync_failure_not_confirmed;
 }
 
 int main(int argc, char** argv) {
@@ -1062,8 +1099,10 @@ int main(int argc, char** argv) {
         root / "timeout-jsonl.lock", root / "timeout-jsonl.ready");
     bool write_failure_detected = false, partial_record_recovered = false;
     bool sync_failure_not_confirmed = false;
+    bool jsonl_partial_record_recovered = false, jsonl_sync_failure_not_confirmed = false;
     const bool io_failure_tests = io_failure_self_tests(root, write_failure_detected,
-        partial_record_recovered, sync_failure_not_confirmed);
+        partial_record_recovered, sync_failure_not_confirmed,
+        jsonl_partial_record_recovered, jsonl_sync_failure_not_confirmed);
     if (!binary_forced_kill_releases_lock || !jsonl_forced_kill_releases_lock ||
         !binary_lock_timeout || !jsonl_lock_timeout || !io_failure_tests) return 9;
     bool binary_multiprocess_tail_unused = false;
