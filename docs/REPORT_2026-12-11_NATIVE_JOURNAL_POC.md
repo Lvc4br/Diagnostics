@@ -77,7 +77,7 @@ Nenhum resultado autoriza declarar que um backend é o melhor para o Runtime em 
 
 Foi adicionado um teste de concorrência com quatro threads e quatro conexões SQLite independentes no mesmo processo, WAL, `synchronous=FULL`, transações de 25 registros e 1.000 eventos no total. A verificação exige 1.000 linhas, 1.000 sequências distintas e `PRAGMA integrity_check = ok`.
 
-A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A validação da versão corrigida ainda está pendente; portanto, não há resultado aprovado para concorrência neste relatório.
+A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A versão corrigida passou no Ubuntu x64 no run 48799520182; o artefato confirma 1.000 registros, 1.000 sequências únicas e integridade SQLite aprovada. A validação equivalente no Windows ainda está em andamento, portanto a aprovação multiplataforma permanece pendente.
 
 Este teste cobre apenas múltiplas threads/conexões no mesmo processo para SQLite. Não valida concorrência multiprocesso, nem gravações concorrentes nos backends binário ou JSONL.
 
