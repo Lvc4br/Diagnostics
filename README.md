@@ -48,6 +48,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
 - [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
 - [Especificação MVP do Supervisor](docs/SUPERVISOR_MVP_SPEC.md)
+- [Contrato da ponte Runtime → Supervisor](docs/RUNTIME_SUPERVISOR_BRIDGE.md)
 - [Especificação MVP do Manager](docs/MANAGER_MVP_SPEC.md)
 - [Protótipo do Supervisor (Windows)](supervisor/README.md)
 - [Núcleo offline do Manager](manager/README.md)
@@ -77,7 +78,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 O Runtime SDK experimental 0.1.0 foi gerado e validado em CI para Windows x64 e Ubuntu x64. O pacote contém a biblioteca nativa, header C ABI, ferramentas de inspeção e metadados CMake.
 
-O primeiro protótipo independente do Supervisor foi implementado em C++ para Windows x64: Named Pipe local, ACL restrita ao usuário, rejeição de clientes remotos, validação do SID do processo cliente, journal independente e ACK após gravação e FlushFileBuffers. O smoke test de integração do pipe passou no CI Windows; o pacote Runtime continuou passando build, testes, instalação, consumidor CMake e empacotamento.
+O primeiro protótipo independente do Supervisor foi implementado em C++ para Windows x64: Named Pipe local, ACL restrita ao usuário, rejeição de clientes remotos, validação do SID do processo cliente, journal independente e ACK após gravação e FlushFileBuffers. O smoke test de integração do pipe passou no CI Windows; o pacote Runtime continuou passando build, testes, instalação, consumidor CMake e empacotamento. Uma ponte experimental Runtime → Supervisor foi adicionada: o worker do Runtime encaminha eventos somente depois da persistência local, em sessões Named Pipe curtas e limitadas; a confirmação do Supervisor altera o estado exposto no status. O teste ponta a ponta específico está aguardando CI.
 
 O núcleo offline do Manager foi implementado em Python standard library/SQLite. Valida dossiês com allowlist estrita, rejeita campos extras e IDs duplicados, armazena o pacote, gera backup independente, verifica SHA-256 e emite autorização HMAC por pacote. Os testes passaram em Windows e Ubuntu com Python 3.11, 3.12 e 3.13 (6 combinações).
 
