@@ -128,6 +128,7 @@ bool validate_journal(const fs::path& path) {
 
 int wmain(int argc, wchar_t** argv) {
     if (argc != 3) return 2;
+    SetEnvironmentVariableW(L"DIAG_SUPERVISOR_TRACE", L"1");
     const std::wstring pipe_name = L"\\\\.\\pipe\\Diagnostics.replay." +
         std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(GetTickCount64());
     const fs::path root(argv[2]);
@@ -187,6 +188,9 @@ int wmain(int argc, wchar_t** argv) {
                    << L", supervisor_state=" << diagnostic_status.supervisor_state
                    << L", persisted=" << diagnostic_status.persisted_events
                    << L", pending=" << diagnostic_status.pending_events << std::endl;
+        std::ifstream trace(runtime_dir / L"supervisor-trace.log");
+        std::string trace_line;
+        while (std::getline(trace, trace_line)) std::wcerr << std::wstring(trace_line.begin(), trace_line.end()) << std::endl;
         if (runtime) diag_shutdown(&runtime, 5000);
         stop_child(restarted_supervisor);
         return 7;
