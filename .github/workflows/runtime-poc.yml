@@ -29,15 +29,13 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Upload Runtime artifacts
+      - name: Install portable package
+        run: cmake --install build --config Release --prefix package-root
+      - name: Create ZIP package
+        run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
+      - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostics-runtime-${{ matrix.name }}
-          path: |
-            build/**/diagnostics_runtime.dll
-            build/**/libdiagnostics_runtime.so
-            build/**/runtime_smoke.exe
-            build/**/runtime_smoke
-            build/**/diag_inspect.exe
-            build/**/diag_inspect
-          if-no-files-found: warn
+          name: diagnostics-runtime-beta-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
