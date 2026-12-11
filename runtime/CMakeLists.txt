@@ -16,6 +16,9 @@ else()
   target_compile_options(diagnostics_runtime PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+add_executable(diag_inspect tools/diag_inspect.cpp)
+target_compile_options(diag_inspect PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4> $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall;-Wextra;-Wpedantic>)
+
 add_executable(runtime_smoke examples/runtime_smoke.c)
 target_include_directories(runtime_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(runtime_smoke PRIVATE diagnostics_runtime)
