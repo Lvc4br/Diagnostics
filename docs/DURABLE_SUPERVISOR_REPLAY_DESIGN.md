@@ -1,6 +1,6 @@
 # Durable Runtime → Supervisor replay — design proposal
 
-**Status:** implementation underway in `runtime/src/runtime.cpp` and `supervisor/src/supervisor.cpp`; CI and restart fault tests are pending. This design remains the acceptance baseline.
+**Status:** protocol v2 implementation and restart/replay E2E passed Windows x64 CI run [48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593). This design remains the acceptance baseline; production security and broader fault gates remain open.
 
 ## 1. Objective
 
@@ -113,3 +113,8 @@ E. Add fault-injection E2E tests and measure CPU, memory, disk I/O and latency.
 - Stage E: end-to-end smoke test now exercises Runtime restart, Supervisor restart, one event committed before interruption and a second event replayed after reconnection. CI must pass before this behavior is considered validated.
 
 Known limitation: Supervisor's current duplicate check proves the latest committed record only. The Runtime's ordered stop-and-wait protocol plus HELLO high-water handshake avoids requesting older sequences. General multi-client deduplication, a persistent event index, cryptographic authentication and robust torn-tail repair remain separate work.
+
+
+## 11. CI finding and correction
+
+The restart test exposed a Windows file-open subtlety: opening the Supervisor journal with both `GENERIC_WRITE` and `FILE_APPEND_DATA` allowed writes to use the initial file pointer and overwrite the first record after restart. The Supervisor now opens the journal with `FILE_APPEND_DATA` only, so each persisted event is appended. The E2E test checks that the first event remains present and the second event is appended as sequence 2; the corrected test passed.
