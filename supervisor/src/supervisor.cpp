@@ -251,19 +251,20 @@ int wmain(int argc, wchar_t** argv) {
     SECURITY_ATTRIBUTES sa{sizeof(sa), descriptor, FALSE};
     const bool once = argc == 4 && std::wstring(argv[3]) == L"--once";
     int accepted = 0;
-    do {
-        HANDLE pipe = CreateNamedPipeW(pipe_name.c_str(), PIPE_ACCESS_DUPLEX,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-            1, sizeof(Frame), sizeof(Frame), 5000, &sa);
-        if (pipe == INVALID_HANDLE_VALUE) break;
-        const BOOL connected = ConnectNamedPipe(pipe, nullptr) ? TRUE :
-            (GetLastError() == ERROR_PIPE_CONNECTED ? TRUE : FALSE);
-        if (connected && run_session(pipe, journal, journal_state)) ++accepted;
-        FlushFileBuffers(pipe);
-        DisconnectNamedPipe(pipe);
+    HANDLE pipe = CreateNamedPipeW(pipe_name.c_str(), PIPE_ACCESS_DUPLEX,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, sizeof(Frame), sizeof(Frame), 5000, &sa);
+    if (pipe != INVALID_HANDLE_VALUE) {
+        do {
+            const BOOL connected = ConnectNamedPipe(pipe, nullptr) ? TRUE :
+                (GetLastError() == ERROR_PIPE_CONNECTED ? TRUE : FALSE);
+            if (connected && run_session(pipe, journal, journal_state)) ++accepted;
+            FlushFileBuffers(pipe);
+            DisconnectNamedPipe(pipe);
+            if (once) break;
+        } while (true);
         CloseHandle(pipe);
-        if (once) break;
-    } while (true);
+    }
     LocalFree(descriptor);
     CloseHandle(journal);
     return accepted > 0 ? 0 : 6;
