@@ -64,32 +64,32 @@ static void set_percentiles(Result& r,std::vector<double>&& v){auto p=percentile
 static Result run_binary(const fs::path& path,std::size_t count,std::size_t batch) {
     Result r; r.backend="binary_append_only"; std::ofstream out(path,std::ios::binary|std::ios::trunc);
     const char magic[8]={'D','G','J','N','L','0','1','\0'}; out.write(magic,8);
-    std::vector<double> latency; latency.reserve(count); const auto start=Clock::now();
+    std::vector<double> latency; latency.reserve(count); const auto start=Clock::now(); bool batch_sync_ok=true;
     for(std::size_t i=0;i<count;++i){
         Event e{i+1,now_ns(),(i%97)+1,1001,2001,static_cast<std::uint32_t>(i%4),1250,2,0};
         const auto t=Clock::now(); const auto sum=crc32(reinterpret_cast<const unsigned char*>(&e),sizeof(e));
         out.write(reinterpret_cast<const char*>(&e),sizeof(e)); out.write(reinterpret_cast<const char*>(&sum),sizeof(sum));
         latency.push_back(std::chrono::duration<double,std::micro>(Clock::now()-t).count());
-        if((i+1)%batch==0) out.flush(); if(!out) break;
+        if((i+1)%batch==0){ out.flush(); if(!out || !durable_sync(path)){batch_sync_ok=false;break;} } if(!out) break;
     }
     out.flush();out.close();r.seconds=std::chrono::duration<double>(Clock::now()-start).count();
-    r.sync_ok=durable_sync(path); std::ifstream in(path,std::ios::binary); char header[8]{};in.read(header,8);
+    r.sync_ok=batch_sync_ok && durable_sync(path); std::ifstream in(path,std::ios::binary); char header[8]{};in.read(header,8);
     while(in){Event e{};std::uint32_t sum=0;in.read(reinterpret_cast<char*>(&e),sizeof(e));if(!in)break;
         in.read(reinterpret_cast<char*>(&sum),sizeof(sum));if(!in||sum!=crc32(reinterpret_cast<const unsigned char*>(&e),sizeof(e)))break;++r.recovered;}
     r.events=r.recovered;r.bytes=fs::file_size(path);set_percentiles(r,std::move(latency));return r;
 }
 static Result run_jsonl(const fs::path& path,std::size_t count,std::size_t batch) {
     Result r;r.backend="jsonl";std::ofstream out(path,std::ios::binary|std::ios::trunc);
-    std::vector<double> latency;latency.reserve(count);const auto start=Clock::now();
+    std::vector<double> latency;latency.reserve(count);const auto start=Clock::now();bool batch_sync_ok=true;
     for(std::size_t i=0;i<count;++i){const auto t=Clock::now();
         out<<"{\"seq\":"<<(i+1)<<",\"ts\":"<<now_ns()<<",\"corr\":"<<((i%97)+1)
            <<",\"event\":1001,\"op\":2001,\"result\":"<<(i%4)
            <<",\"duration_us\":1250,\"severity\":2}\n";
         latency.push_back(std::chrono::duration<double,std::micro>(Clock::now()-t).count());
-        if((i+1)%batch==0)out.flush();if(!out)break;
+        if((i+1)%batch==0){out.flush();if(!out||!durable_sync(path)){batch_sync_ok=false;break;}}if(!out)break;
     }
     out.flush();out.close();r.seconds=std::chrono::duration<double>(Clock::now()-start).count();
-    r.sync_ok=durable_sync(path);std::ifstream in(path);std::string line;while(std::getline(in,line))if(!line.empty()&&line.back()=='}')++r.recovered;
+    r.sync_ok=batch_sync_ok&&durable_sync(path);std::ifstream in(path);std::string line;while(std::getline(in,line))if(!line.empty()&&line.back()=='}')++r.recovered;
     r.events=r.recovered;r.bytes=fs::file_size(path);set_percentiles(r,std::move(latency));return r;
 }
 static Result run_sqlite(const fs::path& path,std::size_t count,std::size_t batch) {
