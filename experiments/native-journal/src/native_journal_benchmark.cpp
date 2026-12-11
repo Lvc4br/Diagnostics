@@ -303,7 +303,7 @@ static bool sqlite_concurrent_writer_test(const fs::path& path);
 
 static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database,
         bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok,
-        bool& concurrent_writers_ok) {
+        bool& concurrent_writers_ok, bool& concurrent_reader_ok) {
     integrity_ok = sqlite_integrity_check(database);
 
     const fs::path corrupted = root / "events-corrupted.sqlite3";
@@ -343,7 +343,6 @@ static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database
     const bool integrity_after_reopen = sqlite_integrity_check(interrupted);
     sqlite3_close(db);
     uncommitted_rollback_ok = row_ok && integrity_after_reopen;
-    bool concurrent_reader_ok = false;
     concurrent_writers_ok = sqlite_concurrent_writer_test(root / "concurrent-writers.sqlite3", concurrent_reader_ok);
     return integrity_ok && corruption_detected && uncommitted_rollback_ok && concurrent_writers_ok && concurrent_reader_ok;
 }
@@ -521,9 +520,10 @@ int main(int argc, char** argv) {
     bool truncation_ok = false, crc_ok = false, jsonl_tail_ok = false;
     if (!run_recovery_self_tests(root, count, truncation_ok, crc_ok, jsonl_tail_ok)) return 6;
     bool sqlite_integrity_ok = false, sqlite_corruption_detected = false, sqlite_rollback_ok = false;
-    bool sqlite_concurrent_writers_ok = false;
+    bool sqlite_concurrent_writers_ok = false, sqlite_concurrent_reader_ok = false;
     if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
-            sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok)) return 7;
+            sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok,
+            sqlite_concurrent_reader_ok)) return 7;
 
     std::ofstream out(output);
     if (!out) return 5;
@@ -537,7 +537,7 @@ int main(int argc, char** argv) {
         << ",\"corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
         << ",\"uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
         << ",\"concurrent_writers\":" << (sqlite_concurrent_writers_ok ? "true" : "false")
-        << ",\"concurrent_reader\":" << (sqlite_concurrent_writers_ok ? "true" : "false")
+        << ",\"concurrent_reader\":" << (sqlite_concurrent_reader_ok ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
