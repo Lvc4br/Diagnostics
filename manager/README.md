@@ -4,6 +4,7 @@ This module is an experimental, offline-first Manager core. It is not a network 
 
 ## Responsibilities
 - validate a versioned, allowlisted dossier envelope;
+- import complete Supervisor v1 binary journals through a strict frame parser, then feed the resulting dossier through the same validation/backup pipeline;
 - store the received package and its metadata in SQLite;
 - create a separate backup copy and verify its SHA-256;
 - issue a per-package deletion authorization only after the stored copy and backup are durable and hash-verified;
@@ -17,6 +18,10 @@ The Manager never deletes the Runtime's local dossier itself. The host applicati
 - SQLite and filesystem durability guarantees must be validated on target storage;
 - no personal data, machine names, paths, engineering values, free text, or document contents are accepted;
 - this is not production-ready and does not claim ISO 9001 certification or conformity.
+
+## Import Supervisor journal
+
+The offline core exposes `DiagnosticsManager.ingest_supervisor_journal(path, device_id=...)`. The caller must supply the installation's configured anonymous UUID; the importer does not derive identity from machine hardware. Only complete 104-byte v1 EVENT frames are accepted. CRC32, frame type/version/size, Runtime instance consistency, unique session/event IDs, sequence, event code and severity are checked. The event protection state is recorded as `UNKNOWN` because the wire frame does not prove an end-to-end protection snapshot. Successful import creates the ordinary Manager package and verified backup; it does not delete the source journal.
 
 ## Run tests
 `python -m unittest discover -s manager/tests -v`
