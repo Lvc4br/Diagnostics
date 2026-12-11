@@ -1,6 +1,6 @@
 # Supervisor MVP — technical specification
 
-**Status:** experimental Windows x64 implementation; durable replay v2 CI pending  
+**Status:** experimental Windows x64 implementation; protocol v2 restart/replay E2E passed in [run 48855540832](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832)  
 **Date:** 11/12/2026  
 **Target:** Windows x64 experimental MVP; Windows 7, x86 and EGT hardware remain separate compatibility gates.
 
