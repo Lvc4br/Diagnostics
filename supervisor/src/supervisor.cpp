@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstddef>
+#include <iterator>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -150,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
     fs::create_directories(directory, ec);
     if (ec) return 3;
     const fs::path journal_path = directory / L"supervisor-events.bin";
-    HANDLE journal = CreateFileW(journal_path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+    HANDLE journal = CreateFileW(journal_path.c_str(), GENERIC_WRITE | FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
         OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (journal == INVALID_HANDLE_VALUE) return 4;
 
