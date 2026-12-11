@@ -9,7 +9,7 @@
 - Valida os tamanhos básicos das estruturas, versão ABI, identificador técnico da aplicação, severidade e flags.
 - Não recebe texto livre nem conteúdo de arquivos/documentos/planilhas.
 - Usa fila limitada em memória e uma thread de persistência separada da thread chamadora.
-- Grava registros binários fixos com sequência e CRC32 para detectar corrupção acidental.
+- Grava registros binários fixos com sequência, timestamp UTC em milissegundos e CRC32 para detectar corrupção acidental.
 - Usa FlushFileBuffers no Windows e fdatasync em POSIX antes de contabilizar o evento como persistido.
 - Implementa flush com timeout e status de aceitos/pendentes/persistidos.
 - Reabre o journal existente, verifica todos os registros e recupera a sequência antes de aceitar novos eventos.
@@ -36,7 +36,7 @@ O workflow `.github/workflows/runtime-poc.yml` executa build e smoke test em Win
 - Não há Manager, transmissão, criptografia de pacotes, assinatura digital, retenção ou política de exclusão.
 - Não há catálogo definitivo de códigos de evento/operação; a validação de faixa é provisória.
 - A implementação atual pressupõe um escritor/handle por diretório de journal. Não usar dois processos/handles apontando para o mesmo arquivo.
-- Não há ainda testes de fila cheia, falha real de disco cheio, perda de energia, x86, Windows 7 ou máquinas antigas da EGT.
+- O smoke test valida rejeição de evento inválido, persistência após reinício e recusa de journal com cauda incompleta sem modificar o arquivo. Ainda não há testes de fila cheia, falha real de disco cheio, perda de energia, x86, Windows 7 ou máquinas antigas da EGT.
 - A fila é limitada a 1.024 eventos. O flush persiste eventos aceitos até o watermark capturado no início da chamada.
 - Cada evento é sincronizado individualmente; isso favorece clareza de confirmação, mas pode reduzir throughput. A estratégia de batching será medida antes da versão beta.
 - A persistência do arquivo é sincronizada; a durabilidade da criação do diretório/entrada de diretório e comportamento em todos os filesystems ainda precisam de validação.
