@@ -165,30 +165,28 @@ bool read_supervisor_exact(HANDLE pipe, void* data, DWORD size) {
     }
     return true;
 }
-bool supervisor_exchange(HANDLE pipe, SupervisorFrame& frame, std::uint16_t expected_reply) {
+bool supervisor_exchange(HANDLE pipe, SupervisorFrame& frame, std::uint16_t expected_reply,
+                          std::uint64_t* reply_sequence = nullptr) {
     finish_supervisor_frame(frame);
     if (!write_supervisor_exact(pipe, &frame, sizeof(frame))) return false;
     SupervisorFrame reply{};
     if (!read_supervisor_exact(pipe, &reply, sizeof(reply)) ||
         !valid_supervisor_frame(reply, expected_reply)) return false;
-    if (expected_reply == kSupervisorAck) {
-        return reply.sequence == frame.sequence &&
-            std::equal(std::begin(reply.instance_id), std::end(reply.instance_id),
-                       std::begin(frame.instance_id)) &&
-            std::equal(std::begin(reply.session_id), std::end(reply.session_id),
-                       std::begin(frame.session_id)) &&
-            std::equal(std::begin(reply.event_id), std::end(reply.event_id),
-                       std::begin(frame.event_id));
-    }
-    return std::equal(std::begin(reply.instance_id), std::end(reply.instance_id),
-                      std::begin(frame.instance_id)) &&
-           std::equal(std::begin(reply.session_id), std::end(reply.session_id),
-                      std::begin(frame.session_id));
+    if (!std::equal(std::begin(reply.instance_id), std::end(reply.instance_id),
+                    std::begin(frame.instance_id)) ||
+        !std::equal(std::begin(reply.session_id), std::end(reply.session_id),
+                    std::begin(frame.session_id))) return false;
+    if (expected_reply == kSupervisorAck &&
+        (reply.sequence != frame.sequence ||
+         !std::equal(std::begin(reply.event_id), std::end(reply.event_id),
+                     std::begin(frame.event_id)))) return false;
+    if (reply_sequence) *reply_sequence = reply.sequence;
+    return true;
 }
 bool forward_to_supervisor(const std::wstring& pipe_name,
                            const std::array<std::uint8_t, 16>& instance_id,
-                           const DiskEvent& event) {
-    if (pipe_name.empty()) return false;
+                           const DiskEvent& event, std::uint64_t* remote_high_water) {
+    if (pipe_name.empty() || !remote_high_water) return false;
     bool available = false;
     const ULONGLONG deadline = GetTickCount64() + 300;
     do {
@@ -201,32 +199,77 @@ bool forward_to_supervisor(const std::wstring& pipe_name,
     HANDLE pipe = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) return false;
-    GUID session_guid{}, event_guid{};
-    bool ok = SUCCEEDED(CoCreateGuid(&session_guid)) && SUCCEEDED(CoCreateGuid(&event_guid));
+    GUID session_guid{};
+    bool ok = SUCCEEDED(CoCreateGuid(&session_guid));
     if (ok) {
         SupervisorFrame hello{};
         hello.type = kSupervisorHello;
         std::copy(instance_id.begin(), instance_id.end(), std::begin(hello.instance_id));
         std::memcpy(hello.session_id, &session_guid, sizeof(session_guid));
-        ok = supervisor_exchange(pipe, hello, kSupervisorHelloAck);
+        ok = supervisor_exchange(pipe, hello, kSupervisorHelloAck, remote_high_water);
     }
-    if (ok) {
-        SupervisorFrame record{};
-        record.type = kSupervisorEvent;
-        record.sequence = 1; // one event per short-lived session in this MVP bridge
-        std::copy(instance_id.begin(), instance_id.end(), std::begin(record.instance_id));
-        std::memcpy(record.session_id, &session_guid, sizeof(session_guid));
-        std::memcpy(record.event_id, &event_guid, sizeof(event_guid));
-        record.timestamp_utc_ms = event.timestamp_utc_ms;
-        record.event_code = event.event_code;
-        record.severity = event.severity;
-        record.operation_code = event.operation_code;
-        record.result_code = event.result_code;
-        record.duration_ms = event.duration_ms;
-        ok = supervisor_exchange(pipe, record, kSupervisorAck);
+    if (ok && *remote_high_water < event.sequence) {
+        if (*remote_high_water == UINT64_MAX || *remote_high_water + 1 != event.sequence) {
+            ok = false;
+        } else {
+            SupervisorFrame record{};
+            record.type = kSupervisorEvent;
+            record.sequence = event.sequence;
+            std::copy(instance_id.begin(), instance_id.end(), std::begin(record.instance_id));
+            std::memcpy(record.session_id, &session_guid, sizeof(session_guid));
+            std::copy(instance_id.begin(), instance_id.begin() + 8, std::begin(record.event_id));
+            std::memcpy(record.event_id + 8, &event.sequence, sizeof(event.sequence));
+            record.timestamp_utc_ms = event.timestamp_utc_ms;
+            record.event_code = event.event_code;
+            record.severity = event.severity;
+            record.operation_code = event.operation_code;
+            record.result_code = event.result_code;
+            record.duration_ms = event.duration_ms;
+            ok = supervisor_exchange(pipe, record, kSupervisorAck);
+        }
     }
     CloseHandle(pipe);
     return ok;
+}
+bool load_or_create_instance_id(const fs::path& directory,
+                                std::array<std::uint8_t, 16>& instance_id) {
+    const fs::path path = directory / L"runtime-instance.bin";
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                              nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        GUID guid{};
+        DWORD written = 0;
+        const bool ok = SUCCEEDED(CoCreateGuid(&guid)) &&
+            WriteFile(file, &guid, sizeof(guid), &written, nullptr) &&
+            written == sizeof(guid) && FlushFileBuffers(file);
+        if (ok) std::memcpy(instance_id.data(), &guid, sizeof(guid));
+        CloseHandle(file);
+        return ok;
+    }
+    if (GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    DWORD read = 0;
+    const bool ok = GetFileSizeEx(file, &size) && size.QuadPart == 16 &&
+        ReadFile(file, instance_id.data(), 16, &read, nullptr) && read == 16;
+    CloseHandle(file);
+    if (!ok) return false;
+    return std::any_of(instance_id.begin(), instance_id.end(), [](std::uint8_t b) { return b != 0; });
+}
+bool read_journal_event(const fs::path& journal, std::uint64_t sequence, DiskEvent& event) {
+    if (sequence == 0 || sequence - 1 > (std::numeric_limits<std::uint64_t>::max)() / sizeof(DiskEvent))
+        return false;
+    std::ifstream in(journal, std::ios::binary);
+    if (!in) return false;
+    const auto offset = static_cast<std::streamoff>((sequence - 1) * sizeof(DiskEvent));
+    in.seekg(offset);
+    if (!in.read(reinterpret_cast<char*>(&event), sizeof(event))) return false;
+    const auto checksum = crc32(reinterpret_cast<const std::uint8_t*>(&event),
+                                offsetof(DiskEvent, checksum));
+    return event.magic == kFrameMagic && event.version == kFrameVersion &&
+        event.size == sizeof(DiskEvent) && event.sequence == sequence && event.checksum == checksum;
 }
 #endif
 
@@ -305,53 +348,90 @@ bool acquire_journal_lock(diag_runtime* r) {
 void worker_main(diag_runtime* r) {
     for (;;) {
         DiskEvent event{};
-        {
-            std::unique_lock<std::mutex> lock(r->mutex);
-            r->cv.wait(lock, [&] { return !r->queue.empty() || r->stopping; });
-            if (r->queue.empty() && r->stopping) break;
-            event = r->queue.front();
-        }
-        event.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&event),
-                               offsetof(DiskEvent, checksum));
-        bool ok = false;
-        {
-            std::ofstream out(r->journal, std::ios::binary | std::ios::app);
-            if (out) {
-                out.write(reinterpret_cast<const char*>(&event), sizeof(event));
-                out.flush();
-                ok = static_cast<bool>(out);
-            }
-        }
-        if (ok) ok = sync_file(r->journal);
-        {
-            std::lock_guard<std::mutex> lock(r->mutex);
-            if (!ok) {
-                r->storage_failed = true;
-                r->state = DIAG_STATE_CRITICAL;
-                r->last_error = DIAG_E_STORAGE_UNAVAILABLE;
-                r->worker_done = true;
-                r->cv.notify_all();
-                return;
-            }
-            r->queue.pop_front();
-            r->persisted = event.sequence;
-            r->cv.notify_all();
-        }
+        bool persist_new_event = false;
 #if defined(_WIN32)
+        bool replay_event = false;
         std::wstring pipe_name;
         std::array<std::uint8_t, 16> instance_id{};
+        std::uint64_t replay_sequence = 0;
+#endif
         {
-            std::lock_guard<std::mutex> lock(r->mutex);
-            pipe_name = r->supervisor_pipe;
-            instance_id = r->supervisor_instance_id;
+            std::unique_lock<std::mutex> lock(r->mutex);
+            r->cv.wait_for(lock, std::chrono::milliseconds(1000), [&] {
+                if (!r->queue.empty() || r->stopping) return true;
+#if defined(_WIN32)
+                return !r->supervisor_pipe.empty() && r->supervisor_acked < r->persisted;
+#else
+                return false;
+#endif
+            });
+            if (!r->queue.empty()) {
+                event = r->queue.front();
+                persist_new_event = true;
+            } else if (r->stopping) {
+                break;
+#if defined(_WIN32)
+            } else if (!r->supervisor_pipe.empty() && r->supervisor_acked < r->persisted) {
+                replay_event = true;
+                replay_sequence = r->supervisor_acked + 1;
+                pipe_name = r->supervisor_pipe;
+                instance_id = r->supervisor_instance_id;
+#endif
+            } else {
+                continue;
+            }
         }
-        if (!pipe_name.empty()) {
-            const bool acknowledged = forward_to_supervisor(pipe_name, instance_id, event);
+        if (persist_new_event) {
+            event.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&event),
+                                   offsetof(DiskEvent, checksum));
+            bool ok = false;
+            {
+                std::ofstream out(r->journal, std::ios::binary | std::ios::app);
+                if (out) {
+                    out.write(reinterpret_cast<const char*>(&event), sizeof(event));
+                    out.flush();
+                    ok = static_cast<bool>(out);
+                }
+            }
+            if (ok) ok = sync_file(r->journal);
+            {
+                std::lock_guard<std::mutex> lock(r->mutex);
+                if (!ok) {
+                    r->storage_failed = true;
+                    r->state = DIAG_STATE_CRITICAL;
+                    r->last_error = DIAG_E_STORAGE_UNAVAILABLE;
+                    r->worker_done = true;
+                    r->cv.notify_all();
+                    return;
+                }
+                r->queue.pop_front();
+                r->persisted = event.sequence;
+                r->cv.notify_all();
+            }
+            continue;
+        }
+#if defined(_WIN32)
+        if (replay_event) {
+            bool read_ok = read_journal_event(r->journal, replay_sequence, event);
+            std::uint64_t remote_high_water = 0;
+            const bool acknowledged = read_ok &&
+                forward_to_supervisor(pipe_name, instance_id, event, &remote_high_water);
             std::lock_guard<std::mutex> lock(r->mutex);
-            if (acknowledged) {
-                ++r->supervisor_acked;
+            if (!read_ok) {
+                r->state = DIAG_STATE_CRITICAL;
+                r->last_error = DIAG_E_STORAGE_UNAVAILABLE;
+                r->supervisor_state = DIAG_STATE_DEGRADED;
+            } else if (remote_high_water > r->persisted) {
+                r->state = DIAG_STATE_CRITICAL;
+                r->last_error = DIAG_E_STORAGE_UNAVAILABLE;
+                r->supervisor_state = DIAG_STATE_DEGRADED;
+            } else if (acknowledged) {
+                r->supervisor_acked = (std::max)(r->supervisor_acked,
+                    (std::max)(remote_high_water, replay_sequence));
                 r->supervisor_state = DIAG_STATE_NORMAL;
             } else {
+                if (remote_high_water < replay_sequence - 1)
+                    r->supervisor_acked = remote_high_water;
                 r->supervisor_state = DIAG_STATE_DEGRADED;
             }
             r->cv.notify_all();
@@ -385,12 +465,11 @@ diag_result DIAG_CALL diag_initialize(const diag_config* config, diag_handle* ou
         if (ec || !fs::is_directory(directory, ec) || ec) return DIAG_E_STORAGE_UNAVAILABLE;
         auto runtime = std::unique_ptr<diag_runtime>(new diag_runtime());
         runtime->journal = directory / "events.bin";
-#if defined(_WIN32)
-        GUID instance_guid{};
-        if (FAILED(CoCreateGuid(&instance_guid))) return DIAG_E_INTERNAL;
-        std::memcpy(runtime->supervisor_instance_id.data(), &instance_guid, sizeof(instance_guid));
-#endif
         if (!acquire_journal_lock(runtime.get())) return DIAG_E_STORAGE_UNAVAILABLE;
+#if defined(_WIN32)
+        if (!load_or_create_instance_id(directory, runtime->supervisor_instance_id))
+            return DIAG_E_STORAGE_UNAVAILABLE;
+#endif
         if (fs::exists(runtime->journal, ec) && !ec) {
             const auto bytes = fs::file_size(runtime->journal, ec);
             if (ec || bytes % sizeof(DiskEvent) != 0) return DIAG_E_STORAGE_UNAVAILABLE;
@@ -432,7 +511,9 @@ diag_result DIAG_CALL diag_supervisor_configure(diag_handle handle,
         std::lock_guard<std::mutex> lock(handle->mutex);
         if (handle->accepted != 0 || handle->stopping) return DIAG_E_INVALID_ARGUMENT;
         handle->supervisor_pipe = std::move(pipe_name);
+        handle->supervisor_acked = 0;
         handle->supervisor_state = DIAG_STATE_DEGRADED;
+        handle->cv.notify_all();
         return DIAG_OK;
     } catch (...) { return DIAG_E_INTERNAL; }
 #else
