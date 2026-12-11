@@ -126,3 +126,45 @@ O teste inicia uma conexão SQLite read-only junto a quatro conexões escritoras
 ### Conclusão atualizada
 
 A concorrência leitor-escritor SQLite está aprovada em Linux x64 e Windows x64, dentro do escopo de múltiplas threads/conexões no mesmo processo. Ainda não há validação multiprocesso. Os testes de escrita concorrente dos backends binário e JSONL também não foram implementados. Nenhum backend foi selecionado.
+
+
+## 11. Validação multiprocesso SQLite — aprovada (run 48810272826)
+
+**Commit:** `32b55ea4bd405dbe8f7651b1ccb3c2f24a59f8ef`.  
+**CI:** Ubuntu x64/GCC e Windows x64/MSVC — ambos concluídos com sucesso.  
+**Artefatos:** `native-journal-results-ubuntu` e `native-journal-results-windows`.
+
+O teste inicia quatro processos filhos independentes, cada um com sua própria conexão SQLite, gravando 250 registros (1.000 no total), em transações de 25 registros, com WAL, `synchronous=FULL` e busy timeout. Ao final, exige 1.000 registros, 1.000 sequências únicas e `PRAGMA integrity_check = ok`.
+
+A primeira tentativa no Windows falhou ao iniciar os processos filhos usando `std::system`, por incompatibilidade no tratamento de aspas/caminhos. A implementação foi corrigida para usar `CreateProcessW` no Windows, mantendo o mecanismo POSIX/Linux separado. A nova execução passou nos dois ambientes.
+
+| Critério | Ubuntu x64 | Windows x64 |
+|---|---:|---:|
+| Quatro processos independentes | aprovado | aprovado |
+| 1.000 registros confirmados | aprovado | aprovado |
+| 1.000 sequências únicas | aprovado | aprovado |
+| Integridade SQLite | aprovado | aprovado |
+| Leitor concorrente no mesmo processo | aprovado | aprovado |
+| Quatro escritores concorrentes no mesmo processo | aprovado | aprovado |
+| Recuperação de 20.000 eventos nos três backends | aprovado | aprovado |
+
+### Métricas do benchmark no run 48810272826
+
+| Plataforma / backend | Eventos/s | Bytes/evento | Append p50 / p95 / p99 (µs) | Lote durável p50 / p95 / p99 (µs) |
+|---|---:|---:|---:|---:|
+| Ubuntu — binário | 226.118 | 52,00 | 0,865 / 0,918 / 1,167 | 322,571 / 496,395 / 934,330 |
+| Ubuntu — JSONL | 223.628 | 140,30 | 0,264 / 0,421 / 6,878 | 302,530 / 552,757 / 1.045,831 |
+| Ubuntu — SQLite WAL FULL | 209.439 | 28,672 | 0,923 / 1,073 / 3,723 | 323,331 / 574,971 / 837,748 |
+| Windows — binário | 30.586 | 52,00 | 0,500 / 0,700 / 4,600 | 2.913,0 / 4.440,4 / 8.960,2 |
+| Windows — JSONL | 29.885 | 140,30 | 0,400 / 0,800 / 4,900 | 3.047,4 / 4.431,0 / 5.784,0 |
+| Windows — SQLite WAL FULL | 29.166 | 28,672 | 0,300 / 0,500 / 2,100 | 3.017,5 / 4.615,3 / 6.520,0 |
+
+Essas métricas pertencem a esta execução específica. Não comparar diretamente com runs anteriores como se fossem medições controladas; os runners e as condições de carga podem variar. O objetivo principal deste run foi validar o teste multiprocesso.
+
+### Limites da conclusão
+
+A aprovação demonstra que o SQLite WAL suportou este teste de quatro processos escritores concorrentes, em um único host de CI, nas versões de sistema e biblioteca usadas pelos runners. Não prova coordenação entre máquinas, comportamento em compartilhamentos de rede, resistência a falha de energia, crash em qualquer ponto de commit, disco cheio, falha física, nem desempenho em PCs antigos da EGT.
+
+Os testes multiprocesso abrangem somente SQLite. Os formatos binário e JSONL ainda não possuem protocolo de locking/serialização multiprocesso testado. Não se deve permitir que múltiplos processos gravem nesses arquivos sem definir e validar um mecanismo explícito de coordenação.
+
+**Conclusão:** SQLite passa a ter evidência positiva de concorrência multiprocesso em Windows x64 e Ubuntu x64, dentro do escopo acima. Isso fortalece sua candidatura, mas não decide o backend final do Diagnostics Runtime.
