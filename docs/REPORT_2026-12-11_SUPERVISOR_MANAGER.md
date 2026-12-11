@@ -10,7 +10,7 @@
 
 O projeto avançou além do Runtime. Foram adicionados dois componentes separados no repositório Diagnostics: um protótipo nativo de Supervisor para Windows e um núcleo offline do Manager. O objetivo desta etapa foi transformar a arquitetura documentada em componentes executáveis e testáveis, sem declarar o produto pronto para produção.
 
-**Estado validado:** o pacote Windows Runtime + Supervisor foi inspecionado no CI [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708); a integração Runtime → Supervisor v1 passou no E2E Windows x64. O protocolo v2 com identidade persistente, high-water mark e replay foi implementado, mas seu teste de reinicialização ainda está sendo depurado no CI Windows. O Manager v2 importer passou em 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 no run [48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
+**Estado validado:** o pacote Windows Runtime + Supervisor foi inspecionado no CI [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708); a integração Runtime → Supervisor v1 passou no E2E Windows x64. O protocolo v2 com identidade persistente, high-water mark e replay passou no E2E Windows x64, incluindo reinício do Runtime/Supervisor e preservação dos dois eventos sem duplicação ([run 48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593)). O Manager v2 importer passou em 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 no run [48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
 
 O piloto CIO está fechado no CI: o executável empacotado contém a DLL, executou em modo headless e o Inspector confirmou exatamente os eventos de início e encerramento nos workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965). Teste interativo em estação EGT e medições de recursos ainda estão pendentes.
 
@@ -36,7 +36,7 @@ Comportamento implementado:
 
 Workflow [Runtime native POC — run 48845303480](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303480): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
 
-A ponte Runtime → Supervisor está implementada. O Runtime mantém identidade aleatória estável em `runtime-instance.bin`, usa a sequência persistente do journal e consulta no HELLO_ACK o high-water mark reconstruído pelo Supervisor. O worker reenvia registros pendentes em sequência, um por vez, sem carregar o histórico inteiro em memória. O protocolo v2 e o novo E2E de reinicialização ainda não passaram no CI Windows; a instrumentação de diagnóstico foi adicionada após falhas de CTest. A versão anterior da ponte passou no E2E Windows x64 no run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142).
+A ponte Runtime → Supervisor está implementada. O Runtime mantém identidade aleatória estável em `runtime-instance.bin`, usa a sequência persistente do journal e consulta no HELLO_ACK o high-water mark reconstruído pelo Supervisor. O worker reenvia registros pendentes em sequência, um por vez, sem carregar o histórico inteiro em memória. O protocolo v2 e o novo E2E de reinicialização passaram no CI Windows x64 no run [48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593). A falha encontrada foi corrigida abrindo o journal com acesso append-only, impedindo sobrescrita do primeiro evento ao reiniciar o Supervisor.
 
 Limites: autenticação atual verifica SID do mesmo usuário; ainda não existe segredo criptográfico/MAC por sessão. Deduplicação persistente verifica a última sequência comprometida; não existe índice histórico geral. CRC32 detecta corrupção acidental, não adulteração maliciosa. Quotas, reconciliação completa, recuperação de cauda corrompida, testes de queda de energia e medições em hardware EGT continuam pendentes.
 
@@ -84,7 +84,7 @@ Workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947
 |---|---|
 | Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
 | Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
-| Ponte Runtime → Supervisor | Protocolo v1 E2E aprovado; replay v2 implementado, novo E2E Windows em depuração CI |
+| Ponte Runtime → Supervisor | Protocolo v2 e replay após reinício aprovados no E2E Windows x64 ([48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593)) |
 | Manager core offline | Projetos/dispositivos, fila, CLI e importador Supervisor v2; 6/6 CI aprovadas no run 48852929794 |
 | Manager remoto/TLS | Pendente |
 | UI administrativa do Manager | Pendente |
@@ -225,3 +225,14 @@ The previous bridge sent only newly emitted events and created a new random Runt
 - Supervisor journal corruption/truncated tail fails closed; automatic quarantine/recovery is not yet integrated.
 - Existing v1 Supervisor journals are not silently migrated to v2. Preserve them and use a fresh versioned journal or a separately reviewed migration.
 - Windows 7, x86, Windows Server and EGT hardware remain unvalidated.
+
+
+### Artifact v2 inspecionado — 11/12/2026
+
+- Actions artifact: [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593/artifacts/16560356337), ID `16560356337`, 514.233 bytes.
+- ZIP interno Runtime + Supervisor: 518.646 bytes; SHA-256 `40bececfc30533653c85717e2bbd2fd5d71e535014981556bf7ec164acb154ac`.
+- Runtime DLL: 311.296 bytes; SHA-256 `3a931ba65d882c4c97245fcfa746f0a30abaef9af291957370dea8b417974462`.
+- Supervisor EXE: 267.776 bytes; SHA-256 `21a31babc2d61a470205332bd14c6d30c93535d9a58821261c80d100f1ba0d62`.
+- Inspector EXE: 281.600 bytes; SHA-256 `50d4be57056d27922249f1fe0a5c296b27aeb28114cd6c2408e610ce8ccadbab`.
+- O pacote foi baixado, extraído e inspecionado; contém Runtime, Supervisor, Inspector, exemplo, header C ABI, CMake exports e documentação.
+- O pacote Linux deste workflow continua Runtime-only; o Supervisor é Windows-only nesta versão.
