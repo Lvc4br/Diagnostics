@@ -349,6 +349,9 @@ bool acquire_journal_lock(diag_runtime* r) {
 }
 
 void worker_main(diag_runtime* r) {
+#if defined(_WIN32)
+    auto next_supervisor_retry = std::chrono::steady_clock::time_point::min();
+#endif
     for (;;) {
         DiskEvent event{};
         bool persist_new_event = false;
@@ -363,7 +366,8 @@ void worker_main(diag_runtime* r) {
             r->cv.wait_for(lock, std::chrono::milliseconds(1000), [&] {
                 if (!r->queue.empty() || r->stopping) return true;
 #if defined(_WIN32)
-                return !r->supervisor_pipe.empty() && r->supervisor_acked < r->persisted;
+                return !r->supervisor_pipe.empty() && r->supervisor_acked < r->persisted &&
+                    std::chrono::steady_clock::now() >= next_supervisor_retry;
 #else
                 return false;
 #endif
@@ -432,10 +436,12 @@ void worker_main(diag_runtime* r) {
                 r->supervisor_acked = (std::max)(r->supervisor_acked,
                     (std::max)(remote_high_water, replay_sequence));
                 r->supervisor_state = DIAG_STATE_NORMAL;
+                next_supervisor_retry = std::chrono::steady_clock::time_point::min();
             } else {
                 if (remote_high_water < replay_sequence - 1)
                     r->supervisor_acked = remote_high_water;
                 r->supervisor_state = DIAG_STATE_DEGRADED;
+                next_supervisor_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
             }
             r->cv.notify_all();
         }
