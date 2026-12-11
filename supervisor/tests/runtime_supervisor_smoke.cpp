@@ -83,7 +83,9 @@ bool initialize_runtime(const fs::path& runtime_dir, diag_handle& runtime) {
     return diag_initialize(&config, &runtime) == DIAG_OK;
 }
 bool configure_runtime(diag_handle runtime, const std::wstring& pipe) {
-    std::string pipe_utf8;\n    pipe_utf8.reserve(pipe.size());\n    for (wchar_t ch : pipe) pipe_utf8.push_back(static_cast<char>(ch));
+    std::string pipe_utf8;
+    pipe_utf8.reserve(pipe.size());
+    for (wchar_t ch : pipe) pipe_utf8.push_back(static_cast<char>(ch));
     return diag_supervisor_configure(runtime, pipe_utf8.data(),
         static_cast<std::uint32_t>(pipe_utf8.size())) == DIAG_OK;
 }
