@@ -259,7 +259,6 @@ int wmain(int argc, wchar_t** argv) {
             const BOOL connected = ConnectNamedPipe(pipe, nullptr) ? TRUE :
                 (GetLastError() == ERROR_PIPE_CONNECTED ? TRUE : FALSE);
             if (connected && run_session(pipe, journal, journal_state)) ++accepted;
-            FlushFileBuffers(pipe);
             DisconnectNamedPipe(pipe);
             if (once) break;
         } while (true);
