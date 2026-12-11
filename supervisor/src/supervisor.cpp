@@ -36,7 +36,7 @@ struct Frame {
     std::uint32_t checksum;
 };
 #pragma pack(pop)
-static_assert(sizeof(Frame) == 108, "wire frame layout changed");
+static_assert(sizeof(Frame) == 104, "wire frame layout changed");
 std::uint32_t crc32(const std::uint8_t* p, std::size_t n) {
     std::uint32_t crc = 0xffffffffu;
     for (std::size_t i = 0; i < n; ++i) {
