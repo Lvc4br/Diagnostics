@@ -348,7 +348,11 @@ int main(int argc, char** argv) {
     if (!out) return 5;
     out << "{\"classification\":\"experimental_native_C++_journal_comparison_not_Runtime\","
         << "\"compiler\":\"" << DIAG_COMPILER_VERSION << "\",\"events\":" << count
-        << ",\"batch_size\":" << batch << ",\"results\":[";
+        << ",\"batch_size\":" << batch
+        << ",\"recovery_self_tests\":{\"binary_truncated_tail\":" << (truncation_ok ? "true" : "false")
+        << ",\"binary_crc_corruption\":" << (crc_ok ? "true" : "false")
+        << ",\"jsonl_incomplete_tail\":" << (jsonl_tail_ok ? "true" : "false")
+        << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
         << "\"Append-call latency and batch durability latency are separate distributions.\","
