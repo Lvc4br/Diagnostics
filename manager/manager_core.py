@@ -187,6 +187,13 @@ class DiagnosticsManager:
         return {"project_id": project_id, "project_key": project_key,
                 "display_name": display_name.strip(), "state": "ACTIVE"}
 
+    def list_projects(self) -> list[dict[str, Any]]:
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("""SELECT project_id, project_key, display_name,
+                created_utc, state FROM projects ORDER BY project_key""").fetchall()
+        return [dict(row) for row in rows]
+
     def register_device(self, project_id: str, device_id: str) -> dict[str, Any]:
         try:
             normalized_device = str(uuid.UUID(device_id))
@@ -209,6 +216,18 @@ class DiagnosticsManager:
             db.commit()
         return {"device_id": normalized_device, "project_id": normalized_project,
                 "state": "ACTIVE"}
+
+    def list_devices(self, project_id: str) -> list[dict[str, Any]]:
+        try:
+            normalized_project = str(uuid.UUID(project_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ManagerError("project_id must be a UUID") from exc
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("""SELECT device_id, project_id, created_utc, state
+                FROM devices WHERE project_id=? ORDER BY created_utc, device_id""",
+                (normalized_project,)).fetchall()
+        return [dict(row) for row in rows]
 
     def ingest(self, dossier_path: str | Path, *, project_id: str | None = None) -> dict[str, Any]:
         source = Path(dossier_path)
