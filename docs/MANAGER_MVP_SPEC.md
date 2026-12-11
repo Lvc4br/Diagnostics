@@ -15,6 +15,7 @@ Manager is the administrative/technical-support component. It receives dossiers,
 - SHA-256 verification of received copy and separate backup copy;
 - HMAC-SHA256 authorization token bound to package ID, package hash, schema version, backup ID, validation state and backup state;
 - authorization verification rechecks the local package, Manager's stored copy and backup copy against current database state;
+- local project/device registry, versioned event catalogue and severity-prioritized occurrence queue;
 - no deletion is performed by Manager itself.
 
 ## 3. Dossier envelope v1
@@ -34,16 +35,25 @@ The caller supplies the installation's configured anonymous UUID as `device_id`;
 
 This is offline file ingestion, not a live Runtime → Supervisor → Manager network connection. It does not authenticate the Supervisor journal cryptographically; CRC32 only detects accidental corruption.
 
-## 6. Security and durability limitations
+## 6. Project, device and occurrence model (local MVP)
+
+- Projects have a random UUID, unique short key and display label. Example keys may identify CIO, GED or another internal application/project.
+- Devices have a configured random anonymous UUID and are assigned to one active project. The Manager does not derive identity from hardware, hostname, user account or network address.
+- Project-associated package ingestion is accepted only when the supplied device UUID is already registered to that project. Unassigned ingestion remains possible for a general inbox.
+- Each validated event becomes an occurrence linked to package, device and optional project. The initial versioned event catalogue maps codes 1–7 to generic lifecycle/operation/warning/error/fatal labels.
+- The support queue sorts by severity-derived priority and event time. Initial states are NEW, ACKNOWLEDGED, IN_PROGRESS and RESOLVED. These are Manager workflow labels only; they do not send commands to or control the host application.
+- This is a local data model and API, not yet the requested visual repository interface. Branch-like areas (Normal/Backup/Recurring), richer classification, user roles and audit trail remain future work.
+
+## 7. Security and durability limitations
 - HMAC key is generated locally and stored in authorization.key; production requires OS ACL hardening, key rotation, protected key storage and audited identity.
 - SHA-256 verifies integrity; HMAC authenticates Manager authorization relative to this local key. Neither encrypts package contents.
 - SQLite/file fsync behavior is platform/filesystem dependent; physical power-loss and storage-controller behavior have not been tested.
-- No remote listener, TLS, multi-user roles, project repository UI, central device registry, backup policy, restore test, retention engine or audit export.
+- No remote listener, TLS, multi-user roles, project repository UI, central device registry across Manager installations, backup policy, restore test, retention engine or audit export.
 - Local prototype is not a production Manager and does not establish ISO 9001 conformity or certification.
 
-## 7. Next increments
+## 8. Next increments
 1. Add secure authenticated transport and Manager service only after protocol/key lifecycle review.
-2. Add project/device repository model and event classification catalogue.
+2. Add the visual project/device repository, branch-like areas, richer event catalogue and audit trail.
 3. Add independent backup policy, restore verification and auditable retention.
 4. Add queue/priority UI for technical support.
 5. Add integration tests from Runtime -> Supervisor -> Manager and verify deletion authorization end-to-end.
