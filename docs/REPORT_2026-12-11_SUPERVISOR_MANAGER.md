@@ -82,8 +82,8 @@ Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559)
 |---|---|
 | Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
 | Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
-| Ponte Runtime → Supervisor | Implementada como MVP experimental; E2E CI Windows x64 aprovado |
-| Manager core offline | Projetos/dispositivos, importação, fila priorizada e CLI; 6/6 combinações de CI aprovadas |
+| Ponte Runtime → Supervisor | Protocolo v1 E2E aprovado; replay v2 implementado, CI Windows E2E pendente |
+| Manager core offline | Projetos/dispositivos, fila e CLI; 6/6 CI aprovadas. Importador Supervisor v2 aguardando nova matriz |
 | Manager remoto/TLS | Pendente |
 | UI administrativa do Manager | Pendente |
 | Dossiê diário/emergência completo | Parcial/documentado; integração pendente |
