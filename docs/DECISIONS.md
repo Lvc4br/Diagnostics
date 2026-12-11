@@ -254,3 +254,12 @@ MinGW-w64/GCC, MSVC e Clang/LLVM foram comparados, mas nenhuma escolha foi aprov
 - ABI consumida por aplicações de linguagens diferentes.
 - Falha do Runtime, Supervisor, IPC, armazenamento e pressão de recursos.
 - Evidência de que falha do Diagnostics não bloqueia nem encerra automaticamente a aplicação hospedeira.
+
+
+## Atualização — proposta ABI C v0.1 (branch experimental)
+
+Foi criada uma proposta de contrato e um cabeçalho público em branch isolada. O escopo proposto inclui consulta de versão, inicialização, emissão de evento, flush limitado, consulta de estado e encerramento. A proposta adota handles opacos, estruturas versionáveis por struct_size, tipos fixos, UTF-8 com tamanho explícito, fila limitada e distinção entre aceitação e persistência.
+
+**Status:** proposta em revisão, não decisão congelada. A ABI C como direção pública permanece aprovada; os nomes, assinaturas, códigos e semânticas específicas da v0.1 dependem de revisão técnica e testes. Não tratar o cabeçalho como API estável até a aprovação formal.
+
+A CI adicionada verifica a compilação do header como C/C++ em GCC/Linux e MSVC/Windows x64. Isso não valida o Runtime, x86, Windows 7, persistência ou comportamento concorrente.
