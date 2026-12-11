@@ -405,6 +405,9 @@ int main(int argc, char** argv) {
     }
     bool truncation_ok = false, crc_ok = false, jsonl_tail_ok = false;
     if (!run_recovery_self_tests(root, count, truncation_ok, crc_ok, jsonl_tail_ok)) return 6;
+    bool sqlite_integrity_ok = false, sqlite_corruption_detected = false, sqlite_rollback_ok = false;
+    if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
+            sqlite_corruption_detected, sqlite_rollback_ok)) return 7;
 
     std::ofstream out(output);
     if (!out) return 5;
@@ -414,6 +417,9 @@ int main(int argc, char** argv) {
         << ",\"recovery_self_tests\":{\"binary_truncated_tail\":" << (truncation_ok ? "true" : "false")
         << ",\"binary_crc_corruption\":" << (crc_ok ? "true" : "false")
         << ",\"jsonl_incomplete_tail\":" << (jsonl_tail_ok ? "true" : "false")
+        << ",\"sqlite_integrity_check\":" << (sqlite_integrity_ok ? "true" : "false")
+        << ",\"sqlite_corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
+        << ",\"sqlite_uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
