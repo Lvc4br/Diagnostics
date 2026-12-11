@@ -151,3 +151,22 @@ Limitations: one session per event is inefficient; no durable replay of unacknow
 - Automated CIO tests [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) passed all six OS/Python combinations.
 - Published artifact ID: `16557071386`, name `CIO-Windows-Python313`, ZIP size 110,870,353 bytes. Downloaded and inspected ZIP contains `CIO.exe` (111,615,619 bytes), SHA-256 `a59c650e67193fd2abbd9eb553e4612ed480f61b52671bbbf6f2cd7ca9e4b60b`. The CI smoke validated the embedded DLL and two lifecycle events using the Inspector.
 - This closes the packaged CI smoke test, not a manual interactive test on an EGT workstation. The executable remains larger than the historical 100 MB goal; the base CIO already exceeds that target.
+
+
+## 10. Manager repository model — implementation added, CI pending
+
+The offline Manager core has been extended beyond package storage:
+
+- **Projects:** registration/listing by random UUID, unique short key and display name.
+- **Devices:** registration/listing by configured anonymous UUID, assigned to one active project. Identity is not inferred from hardware, username or hostname.
+- **Project-bound ingestion:** a package associated with a project is rejected unless its device is already registered to that project. Unassigned inbox ingestion remains available.
+- **Versioned event catalogue:** initial v1 labels for lifecycle, operation, warning, error and fatal event codes.
+- **Occurrence queue:** one occurrence per accepted event, linked to package/device/project, with priority derived from severity and states NEW, ACKNOWLEDGED, IN_PROGRESS and RESOLVED. The queue sorts by priority and event time.
+- **Administrative boundary:** occurrence state changes are Manager metadata only; no command is sent to the monitored application.
+- **Failure cleanup:** package and backup files created during ingestion are removed if the database transaction fails; partial files are removed if fsync fails.
+
+New/expanded tests cover project/device registration and listing, project-bound ingestion, priority sorting, catalogue labels, occurrence state changes, duplicate-event rollback cleanup and partial-file cleanup after a simulated fsync failure.
+
+The latest Manager CI runs [48847914695](https://github.com/Lvc4br/Diagnostics/actions/runs/48847914695) and [48847901275](https://github.com/Lvc4br/Diagnostics/actions/runs/48847901275) were queued at the time of this update. Do not mark this latest repository/queue increment as CI-approved until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs complete successfully.
+
+Still pending: visual Manager UI, branch-like areas (Normal/Backup/Recurring), user roles, audit history for state changes, central multi-installation device registry, retention/restore policy and live authenticated network transport.
