@@ -1,0 +1,555 @@
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+#include <sqlite3.h>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#define DIAG_STRINGIZE_INNER(x) #x
+#define DIAG_STRINGIZE(x) DIAG_STRINGIZE_INNER(x)
+#if defined(_MSC_VER)
+#define DIAG_COMPILER_VERSION "MSVC " DIAG_STRINGIZE(_MSC_VER)
+#else
+#define DIAG_COMPILER_VERSION "Windows C++ compiler"
+#endif
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#define DIAG_COMPILER_VERSION __VERSION__
+#endif
+
+namespace fs = std::filesystem;
+using Clock = std::chrono::steady_clock;
+
+struct Event {
+    std::uint64_t sequence;
+    std::int64_t timestamp_ns;
+    std::uint32_t event_code, severity, operation_code;
+    std::int32_t result_code;
+    std::uint64_t duration_ms;
+};
+
+static Event make_event(std::uint64_t n) {
+    return {n, 1800000000000000000LL + static_cast<std::int64_t>(n),
+            1001U + static_cast<std::uint32_t>(n % 17),
+            1U + static_cast<std::uint32_t>(n % 4),
+            200U + static_cast<std::uint32_t>(n % 11),
+            n % 13 ? 0 : -7, n % 5000};
+}
+
+static std::uint32_t crc32(const unsigned char* data, std::size_t size) {
+    std::uint32_t crc = 0xFFFFFFFFU;
+    for (std::size_t i = 0; i < size; ++i) {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xEDB88320U & (0U - (crc & 1U)));
+    }
+    return ~crc;
+}
+static void put_u32(std::vector<unsigned char>& b, std::uint32_t v) {
+    for (int i = 3; i >= 0; --i) b.push_back(static_cast<unsigned char>(v >> (i * 8)));
+}
+static void put_u64(std::vector<unsigned char>& b, std::uint64_t v) {
+    for (int i = 7; i >= 0; --i) b.push_back(static_cast<unsigned char>(v >> (i * 8)));
+}
+static std::uint32_t get_u32(const unsigned char* p) {
+    return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) |
+           (std::uint32_t(p[2]) << 8) | std::uint32_t(p[3]);
+}
+static std::uint64_t get_u64(const unsigned char* p) {
+    std::uint64_t v = 0; for (int i = 0; i < 8; ++i) v = (v << 8) | p[i]; return v;
+}
+static std::vector<unsigned char> encode(const Event& e) {
+    std::vector<unsigned char> b;
+    b.reserve(52);
+    b.insert(b.end(), {'D','G','E','1'});
+    b.push_back(0); b.push_back(1);
+    b.push_back(0); b.push_back(52);
+    put_u64(b, e.sequence);
+    put_u64(b, static_cast<std::uint64_t>(e.timestamp_ns));
+    put_u32(b, e.event_code); put_u32(b, e.severity);
+    put_u32(b, e.operation_code); put_u32(b, static_cast<std::uint32_t>(e.result_code));
+    put_u64(b, e.duration_ms);
+    put_u32(b, crc32(b.data(), b.size()));
+    return b;
+}
+
+static bool durable_sync(const fs::path& path) {
+#ifdef _WIN32
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const BOOL ok = FlushFileBuffers(h);
+    CloseHandle(h);
+    return ok != 0;
+#else
+    int fd = ::open(path.c_str(), O_RDWR);
+    if (fd < 0) return false;
+    const int rc = ::fdatasync(fd);
+    ::close(fd);
+    return rc == 0;
+#endif
+}
+static double percentile_us(std::vector<double> v, double p) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    const auto idx = static_cast<std::size_t>(std::ceil(p * v.size())) - 1;
+    return v[std::min(idx, v.size() - 1)];
+}
+static std::string result_json(const std::string& name, std::uint64_t count,
+        std::uint64_t recovered, std::uintmax_t bytes, double seconds,
+        const std::vector<double>& append_us, const std::vector<double>& durable_us,
+        bool damaged) {
+    std::ostringstream s;
+    s << std::fixed << std::setprecision(3)
+      << "{\"backend\":\"" << name << "\",\"events_written\":" << count
+      << ",\"events_recovered\":" << recovered << ",\"bytes_total\":" << bytes
+      << ",\"bytes_per_event\":" << (count ? double(bytes) / count : 0)
+      << ",\"write_seconds\":" << seconds
+      << ",\"events_per_second\":" << (seconds ? count / seconds : 0)
+      << ",\"append_call_us_p50\":" << percentile_us(append_us, .50)
+      << ",\"append_call_us_p95\":" << percentile_us(append_us, .95)
+      << ",\"append_call_us_p99\":" << percentile_us(append_us, .99)
+      << ",\"batch_durable_us_p50\":" << percentile_us(durable_us, .50)
+      << ",\"batch_durable_us_p95\":" << percentile_us(durable_us, .95)
+      << ",\"batch_durable_us_p99\":" << percentile_us(durable_us, .99)
+      << ",\"damaged_tail_detected\":" << (damaged ? "true" : "false")
+      << ",\"recovery_complete\":" << ((recovered == count && !damaged) ? "true" : "false") << "}";
+    return s.str();
+}
+
+static bool recover_binary(const fs::path& path, std::uint64_t& count, bool& damaged) {
+    std::ifstream in(path, std::ios::binary);
+    count = 0; damaged = false;
+    std::vector<unsigned char> b(52);
+    while (true) {
+        in.read(reinterpret_cast<char*>(b.data()), 52);
+        const auto got = in.gcount();
+        if (got == 0) break;
+        if (got != 52 || std::string(b.begin(), b.begin() + 4) != "DGE1" ||
+            b[4] != 0 || b[5] != 1 || b[6] != 0 || b[7] != 52) {
+            damaged = true; break;
+        }
+        if (get_u32(b.data() + 48) != crc32(b.data(), 48) ||
+            get_u64(b.data() + 8) != count + 1) {
+            damaged = true; break;
+        }
+        ++count;
+    }
+    return true;
+}
+static std::string json_event(const Event& e) {
+    return "{\"sequence\":" + std::to_string(e.sequence) +
+        ",\"timestamp_ns\":" + std::to_string(e.timestamp_ns) +
+        ",\"event_code\":" + std::to_string(e.event_code) +
+        ",\"severity\":" + std::to_string(e.severity) +
+        ",\"operation_code\":" + std::to_string(e.operation_code) +
+        ",\"result_code\":" + std::to_string(e.result_code) +
+        ",\"duration_ms\":" + std::to_string(e.duration_ms) + "}\n";
+}
+static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& damaged) {
+    std::ifstream in(path, std::ios::binary);
+    recovered = 0; damaged = false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (in.eof()) { damaged = true; break; } // final record must end with newline
+        const std::string key = "\"sequence\":";
+        const auto pos = line.find(key);
+        if (pos == std::string::npos) { damaged = true; break; }
+        const auto begin = pos + key.size();
+        const auto end = line.find(',', begin);
+        if (end == std::string::npos || std::stoull(line.substr(begin, end - begin)) != recovered + 1) {
+            damaged = true; break;
+        }
+        ++recovered;
+    }
+    return !in.bad();
+}
+
+static bool run_file_backend(const fs::path& path, std::uint64_t count, std::uint64_t batch,
+        bool binary, double& seconds, std::vector<double>& append_us,
+        std::vector<double>& durable_us, std::uint64_t& recovered, bool& damaged) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    const auto start = Clock::now();
+    for (std::uint64_t first = 1; first <= count; first += batch) {
+        const auto end = std::min(count + 1, first + batch);
+        for (auto n = first; n < end; ++n) {
+            const Event e = make_event(n);
+            const auto a = Clock::now();
+            if (binary) {
+                auto frame = encode(e);
+                out.write(reinterpret_cast<const char*>(frame.data()), static_cast<std::streamsize>(frame.size()));
+            } else {
+                const auto line = json_event(e);
+                out.write(line.data(), static_cast<std::streamsize>(line.size()));
+            }
+            append_us.push_back(std::chrono::duration<double, std::micro>(Clock::now() - a).count());
+            if (!out) return false;
+        }
+        const auto d = Clock::now();
+        out.flush();
+        if (!out || !durable_sync(path)) return false;
+        durable_us.push_back(std::chrono::duration<double, std::micro>(Clock::now() - d).count());
+    }
+    seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    out.close();
+    if (binary) return recover_binary(path, recovered, damaged);
+    std::ifstream in(path);
+    std::string line; recovered = 0; damaged = false;
+    while (std::getline(in, line)) {
+        const std::string key = "\"sequence\":";
+        const auto pos = line.find(key);
+        if (pos == std::string::npos) { damaged = true; break; }
+        const auto begin = pos + key.size();
+        const auto end = line.find(',', begin);
+        if (end == std::string::npos ||
+            std::stoull(line.substr(begin, end - begin)) != recovered + 1) { damaged = true; break; }
+        ++recovered;
+    }
+    return true;
+}
+static bool run_sqlite(const fs::path& path, std::uint64_t count, std::uint64_t batch,
+        double& seconds, std::vector<double>& append_us, std::vector<double>& durable_us,
+        std::uint64_t& recovered) {
+    sqlite3* db = nullptr;
+    if (sqlite3_open(path.string().c_str(), &db) != SQLITE_OK) { if (db) sqlite3_close(db); return false; }
+    char* err = nullptr;
+    const char* setup = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"
+        "CREATE TABLE events(sequence INTEGER PRIMARY KEY,timestamp_ns INTEGER NOT NULL,event_code INTEGER NOT NULL,"
+        "severity INTEGER NOT NULL,operation_code INTEGER NOT NULL,result_code INTEGER NOT NULL,duration_ms INTEGER NOT NULL);";
+    if (sqlite3_exec(db, setup, nullptr, nullptr, &err) != SQLITE_OK) {
+        sqlite3_free(err); sqlite3_close(db); return false;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db, "INSERT INTO events VALUES(?,?,?,?,?,?,?)", -1, &stmt, nullptr) != SQLITE_OK) {
+        sqlite3_close(db); return false;
+    }
+    const auto start = Clock::now();
+    for (std::uint64_t first = 1; first <= count; first += batch) {
+        const auto end = std::min(count + 1, first + batch);
+        if (sqlite3_exec(db, "BEGIN IMMEDIATE", nullptr, nullptr, &err) != SQLITE_OK) {
+            sqlite3_free(err); sqlite3_finalize(stmt); sqlite3_close(db); return false;
+        }
+        for (auto n = first; n < end; ++n) {
+            const Event e = make_event(n);
+            const auto a = Clock::now();
+            sqlite3_bind_int64(stmt, 1, static_cast<sqlite3_int64>(e.sequence));
+            sqlite3_bind_int64(stmt, 2, e.timestamp_ns);
+            sqlite3_bind_int(stmt, 3, static_cast<int>(e.event_code));
+            sqlite3_bind_int(stmt, 4, static_cast<int>(e.severity));
+            sqlite3_bind_int(stmt, 5, static_cast<int>(e.operation_code));
+            sqlite3_bind_int(stmt, 6, e.result_code);
+            sqlite3_bind_int64(stmt, 7, static_cast<sqlite3_int64>(e.duration_ms));
+            const int rc = sqlite3_step(stmt);
+            append_us.push_back(std::chrono::duration<double, std::micro>(Clock::now() - a).count());
+            sqlite3_reset(stmt); sqlite3_clear_bindings(stmt);
+            if (rc != SQLITE_DONE) {
+                sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+                sqlite3_finalize(stmt); sqlite3_close(db); return false;
+            }
+        }
+        const auto d = Clock::now();
+        if (sqlite3_exec(db, "COMMIT", nullptr, nullptr, &err) != SQLITE_OK) {
+            sqlite3_free(err); sqlite3_finalize(stmt); sqlite3_close(db); return false;
+        }
+        durable_us.push_back(std::chrono::duration<double, std::micro>(Clock::now() - d).count());
+    }
+    seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    sqlite3_stmt* query = nullptr;
+    if (sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM events", -1, &query, nullptr) != SQLITE_OK) {
+        sqlite3_finalize(stmt); sqlite3_close(db); return false;
+    }
+    recovered = sqlite3_step(query) == SQLITE_ROW ?
+        static_cast<std::uint64_t>(sqlite3_column_int64(query, 0)) : 0;
+    sqlite3_finalize(query); sqlite3_finalize(stmt);
+    sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE)", nullptr, nullptr, nullptr);
+    sqlite3_close(db);
+    return true;
+}
+
+static bool sqlite_integrity_check(const fs::path& path) {
+    sqlite3* db = nullptr;
+    if (sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    bool ok = false;
+    if (sqlite3_prepare_v2(db, "PRAGMA integrity_check", -1, &stmt, nullptr) == SQLITE_OK &&
+        sqlite3_step(stmt) == SQLITE_ROW) {
+        const auto* value = sqlite3_column_text(stmt, 0);
+        ok = value && std::string(reinterpret_cast<const char*>(value)) == "ok";
+    }
+    if (stmt) sqlite3_finalize(stmt);
+    sqlite3_close(db);
+    return ok;
+}
+
+static bool sqlite_concurrent_writer_test(const fs::path& path, bool& concurrent_reader_ok);
+
+static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database,
+        bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok,
+        bool& concurrent_writers_ok, bool& concurrent_reader_ok) {
+    integrity_ok = sqlite_integrity_check(database);
+
+    const fs::path corrupted = root / "events-corrupted.sqlite3";
+    fs::copy_file(database, corrupted, fs::copy_options::overwrite_existing);
+    const auto original_size = fs::file_size(corrupted);
+    if (original_size < 4096) return false;
+    fs::resize_file(corrupted, original_size / 2);
+    corruption_detected = !sqlite_integrity_check(corrupted);
+
+    const fs::path interrupted = root / "transaction-interrupted.sqlite3";
+    sqlite3* db = nullptr;
+    if (sqlite3_open(interrupted.string().c_str(), &db) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    char* err = nullptr;
+    const char* setup = "CREATE TABLE sample(value INTEGER NOT NULL);"
+                        "BEGIN IMMEDIATE; INSERT INTO sample(value) VALUES(42);";
+    if (sqlite3_exec(db, setup, nullptr, nullptr, &err) != SQLITE_OK) {
+        sqlite3_free(err); sqlite3_close(db); return false;
+    }
+    // Closing with an uncommitted transaction exercises SQLite's rollback-on-close behavior.
+    const int close_rc = sqlite3_close(db);
+    if (close_rc != SQLITE_OK) return false;
+
+    if (sqlite3_open(interrupted.string().c_str(), &db) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    sqlite3_stmt* query = nullptr;
+    if (sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM sample", -1, &query, nullptr) != SQLITE_OK) {
+        sqlite3_close(db); return false;
+    }
+    const bool row_ok = sqlite3_step(query) == SQLITE_ROW &&
+                        sqlite3_column_int64(query, 0) == 0;
+    sqlite3_finalize(query);
+    const bool integrity_after_reopen = sqlite_integrity_check(interrupted);
+    sqlite3_close(db);
+    uncommitted_rollback_ok = row_ok && integrity_after_reopen;
+    concurrent_writers_ok = sqlite_concurrent_writer_test(root / "concurrent-writers.sqlite3", concurrent_reader_ok);
+    return integrity_ok && corruption_detected && uncommitted_rollback_ok && concurrent_writers_ok && concurrent_reader_ok;
+}
+
+
+static bool sqlite_concurrent_writer_test(const fs::path& path, bool& concurrent_reader_ok) {
+    constexpr int writers = 4;
+    constexpr int events_per_writer = 250;
+    sqlite3* setup_db = nullptr;
+    if (sqlite3_open(path.string().c_str(), &setup_db) != SQLITE_OK) {
+        if (setup_db) sqlite3_close(setup_db);
+        return false;
+    }
+    char* err = nullptr;
+    const char* setup = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"
+                        "CREATE TABLE events(sequence INTEGER PRIMARY KEY, writer_id INTEGER NOT NULL);";
+    if (sqlite3_exec(setup_db, setup, nullptr, nullptr, &err) != SQLITE_OK) {
+        sqlite3_free(err); sqlite3_close(setup_db); return false;
+    }
+    sqlite3_close(setup_db);
+
+    std::atomic<bool> ok{true};
+    std::atomic<bool> writers_finished{false};
+    std::atomic<bool> reader_ok{true};
+    std::atomic<bool> reader_ready{false};
+    std::atomic<bool> reader_observed_intermediate{false};
+    std::thread reader([&]() {
+        sqlite3* db = nullptr;
+        if (sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+            if (db) sqlite3_close(db);
+            reader_ok.store(false); return;
+        }
+        sqlite3_busy_timeout(db, 10000);
+        sqlite3_stmt* query = nullptr;
+        if (sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM events", -1, &query, nullptr) != SQLITE_OK) {
+            sqlite3_close(db); reader_ok.store(false); return;
+        }
+        sqlite3_int64 previous = 0;
+        reader_ready.store(true);
+        do {
+            const int rc = sqlite3_step(query);
+            if (rc != SQLITE_ROW) { reader_ok.store(false); break; }
+            const sqlite3_int64 current = sqlite3_column_int64(query, 0);
+            if (current < previous) { reader_ok.store(false); break; }
+            if (current > 0 && current < writers * events_per_writer)
+                reader_observed_intermediate.store(true);
+            previous = current;
+            sqlite3_reset(query);
+            if (!writers_finished.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (!writers_finished.load());
+        sqlite3_finalize(query);
+        sqlite3_close(db);
+    });
+    while (!reader_ready.load()) std::this_thread::yield();
+    std::vector<std::thread> workers;
+    for (int writer = 0; writer < writers; ++writer) {
+        workers.emplace_back([&, writer]() {
+            sqlite3* db = nullptr;
+            if (sqlite3_open(path.string().c_str(), &db) != SQLITE_OK) {
+                if (db) sqlite3_close(db);
+                ok.store(false); return;
+            }
+            sqlite3_busy_timeout(db, 10000);
+            sqlite3_exec(db, "PRAGMA synchronous=FULL", nullptr, nullptr, nullptr);
+            sqlite3_stmt* stmt = nullptr;
+            if (sqlite3_prepare_v2(db, "INSERT INTO events(sequence,writer_id) VALUES(?,?)",
+                                   -1, &stmt, nullptr) != SQLITE_OK) {
+                sqlite3_close(db); ok.store(false); return;
+            }
+            for (int first = 0; first < events_per_writer; first += 25) {
+                if (sqlite3_exec(db, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) != SQLITE_OK) {
+                    ok.store(false); break;
+                }
+                bool batch_ok = true;
+                for (int i = first; i < std::min(first + 25, events_per_writer); ++i) {
+                    const sqlite3_int64 sequence =
+                        static_cast<sqlite3_int64>(writer * events_per_writer + i + 1);
+                    sqlite3_bind_int64(stmt, 1, sequence);
+                    sqlite3_bind_int(stmt, 2, writer);
+                    if (sqlite3_step(stmt) != SQLITE_DONE) batch_ok = false;
+                    sqlite3_reset(stmt);
+                    sqlite3_clear_bindings(stmt);
+                    if (!batch_ok) break;
+                }
+                if (!batch_ok || sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
+                    sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr);
+                    ok.store(false); break;
+                }
+            }
+            sqlite3_finalize(stmt);
+            sqlite3_close(db);
+        });
+    }
+    for (auto& worker : workers) worker.join();
+    writers_finished.store(true);
+    reader.join();
+    concurrent_reader_ok = reader_ok.load() && reader_observed_intermediate.load();
+    if (!ok.load() || !concurrent_reader_ok) return false;
+
+    sqlite3* verify = nullptr;
+    if (sqlite3_open_v2(path.string().c_str(), &verify, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        if (verify) sqlite3_close(verify);
+        return false;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    bool counts_ok = false;
+    if (sqlite3_prepare_v2(verify,
+            "SELECT COUNT(*), COUNT(DISTINCT sequence) FROM events", -1, &stmt, nullptr) == SQLITE_OK &&
+        sqlite3_step(stmt) == SQLITE_ROW) {
+        counts_ok = sqlite3_column_int(stmt, 0) == writers * events_per_writer &&
+                    sqlite3_column_int(stmt, 1) == writers * events_per_writer;
+    }
+    if (stmt) sqlite3_finalize(stmt);
+    sqlite3_close(verify);
+    return counts_ok && sqlite_integrity_check(path);
+}
+
+static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
+                                    bool& truncation_ok, bool& crc_ok, bool& jsonl_tail_ok) {
+    std::uint64_t recovered = 0; bool damaged = false;
+    const fs::path truncated = root / "events-truncated.bin";
+    fs::copy_file(root / "events.bin", truncated, fs::copy_options::overwrite_existing);
+    { std::ofstream out(truncated, std::ios::binary | std::ios::app); out.put('X'); }
+    recover_binary(truncated, recovered, damaged);
+    truncation_ok = damaged && recovered == count;
+
+    const fs::path corrupted = root / "events-corrupted.bin";
+    fs::copy_file(root / "events.bin", corrupted, fs::copy_options::overwrite_existing);
+    {
+        std::fstream file(corrupted, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekg(20);
+        char byte = 0; file.read(&byte, 1);
+        if (!file) return false;
+        byte ^= 0x01;
+        file.seekp(20); file.write(&byte, 1); file.flush();
+        if (!file) return false;
+    }
+    recover_binary(corrupted, recovered, damaged);
+    crc_ok = damaged && recovered < count;
+
+    const fs::path tail = root / "events-jsonl-tail.jsonl";
+    fs::copy_file(root / "events.jsonl", tail, fs::copy_options::overwrite_existing);
+    { std::ofstream out(tail, std::ios::binary | std::ios::app); out << "{\"sequence\":" << (count + 1) << ",\"partial\":"; }
+    recover_jsonl(tail, recovered, damaged);
+    jsonl_tail_ok = damaged && recovered == count;
+    return truncation_ok && crc_ok && jsonl_tail_ok;
+}
+
+int main(int argc, char** argv) {
+    std::uint64_t count = 20000, batch = 100;
+    fs::path output = "native-results.json";
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--events" && i + 1 < argc) count = std::stoull(argv[++i]);
+        else if (arg == "--batch" && i + 1 < argc) batch = std::stoull(argv[++i]);
+        else if (arg == "--output" && i + 1 < argc) output = argv[++i];
+        else { std::cerr << "Usage: native_journal_benchmark [--events N] [--batch N] [--output FILE]\n"; return 2; }
+    }
+    if (!count || !batch) return 2;
+    const fs::path root = fs::temp_directory_path() / "diagnostics-native-journal";
+    fs::remove_all(root); fs::create_directories(root);
+    std::vector<std::string> rows;
+    for (const bool binary : {true, false}) {
+        const auto path = root / (binary ? "events.bin" : "events.jsonl");
+        double seconds = 0; std::vector<double> append_us, durable_us;
+        std::uint64_t recovered = 0; bool damaged = false;
+        if (!run_file_backend(path, count, batch, binary, seconds, append_us, durable_us, recovered, damaged)) return 3;
+        rows.push_back(result_json(binary ? "binary_append_only" : "jsonl", count, recovered,
+            fs::file_size(path), seconds, append_us, durable_us, damaged));
+    }
+    {
+        const auto path = root / "events.sqlite3";
+        double seconds = 0; std::vector<double> append_us, durable_us; std::uint64_t recovered = 0;
+        if (!run_sqlite(path, count, batch, seconds, append_us, durable_us, recovered)) return 4;
+        std::uintmax_t bytes = 0;
+        for (const auto& entry : fs::directory_iterator(root))
+            if (entry.path().filename().string().find("events.sqlite3") == 0) bytes += entry.file_size();
+        rows.push_back(result_json("sqlite_wal_full", count, recovered, bytes,
+            seconds, append_us, durable_us, false));
+    }
+    bool truncation_ok = false, crc_ok = false, jsonl_tail_ok = false;
+    if (!run_recovery_self_tests(root, count, truncation_ok, crc_ok, jsonl_tail_ok)) return 6;
+    bool sqlite_integrity_ok = false, sqlite_corruption_detected = false, sqlite_rollback_ok = false;
+    bool sqlite_concurrent_writers_ok = false, sqlite_concurrent_reader_ok = false;
+    if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
+            sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok,
+            sqlite_concurrent_reader_ok)) return 7;
+
+    std::ofstream out(output);
+    if (!out) return 5;
+    out << "{\"classification\":\"experimental_native_C++_journal_comparison_not_Runtime\","
+        << "\"compiler\":\"" << DIAG_COMPILER_VERSION << "\",\"events\":" << count
+        << ",\"batch_size\":" << batch
+        << ",\"recovery_self_tests\":{\"binary_truncated_tail\":" << (truncation_ok ? "true" : "false")
+        << ",\"binary_crc_corruption\":" << (crc_ok ? "true" : "false")
+        << ",\"jsonl_incomplete_tail\":" << (jsonl_tail_ok ? "true" : "false")
+        << "},\"sqlite_self_tests\":{\"integrity_check\":" << (sqlite_integrity_ok ? "true" : "false")
+        << ",\"corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
+        << ",\"uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
+        << ",\"concurrent_writers\":" << (sqlite_concurrent_writers_ok ? "true" : "false")
+        << ",\"concurrent_reader\":" << (sqlite_concurrent_reader_ok ? "true" : "false")
+        << "},\"results\":[";
+    for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
+    out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
+        << "\"Append-call latency and batch durability latency are separate distributions.\","
+        << "\"Synthetic allowlisted integer fields only; no application payload or personal data.\","
+        << "\"This is an experimental benchmark, not the Runtime implementation or a backend decision.\"]}\n";
+    std::cout << "Wrote " << output << "\n";
+    return 0;
+}
