@@ -75,6 +75,8 @@ class ManagerCoreTests(unittest.TestCase):
             manager = DiagnosticsManager(Path(temp) / "manager")
             project = manager.register_project("cio", "CIO")
             manager.register_device(project["project_id"], data["device_id"])
+            self.assertEqual(manager.list_projects()[0]["project_key"], "cio")
+            self.assertEqual(manager.list_devices(project["project_id"])[0]["device_id"], data["device_id"])
             result = manager.ingest(source, project_id=project["project_id"])
             queue = manager.list_occurrences(project_id=project["project_id"])
             self.assertEqual(len(queue), 2)
