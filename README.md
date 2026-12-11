@@ -46,6 +46,9 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 ## Documentação
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
+- [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
+- [Relatório de estado SDK + piloto CIO — 2026-12-11](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md)
+- [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
 - [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
 - [Relatório do protótipo comparativo do journal nativo C++ — 2026-12-11](docs/REPORT_2026-12-11_NATIVE_JOURNAL_POC.md)
@@ -67,7 +70,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-Fundação documental e primeira interface pública experimental em preparação. O contrato ABI C v0.1 e o cabeçalho foram adicionados em branch de trabalho, com testes de compilação C/C++ em CI para Linux x64, Windows x64 e Windows x86. O Runtime funcional, Supervisor e Manager ainda não foram implementados; os testes atuais verificam somente compilação/estrutura do cabeçalho, não o comportamento de uma DLL.
+O SDK Runtime experimental 0.1.0 foi gerado e passou no CI em Windows x64 e Ubuntu x64: build, CTest, instalação, smoke test instalado, Inspector, consumidor CMake externo e geração dos ZIPs. Os ZIPs foram baixados e inspecionados; os hashes e tamanhos estão no [relatório de estado de 11/12/2026](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md). O CIO possui adaptador opcional `ctypes` no branch piloto; os testes passaram em Windows/Ubuntu com Python 3.11, 3.12 e 3.13. O CIO.exe foi gerado e publicado como artefato de CI (111.495.036 bytes; SHA-256 `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`), mas esse build ainda não inclui a DLL Diagnostics. O teste ponta a ponta com a DLL incorporada permanece pendente. O produto continua experimental; Supervisor/IPC, Manager, criptografia, retenção, Windows 7, x86 e hardware legado não estão concluídos.
 
 ## Relatório consolidado
 

@@ -6,13 +6,13 @@ não uma versão de produção.
 
 ## Conteúdo
 
-- `bin/diagnostics_runtime.dll` (Windows) ou biblioteca compartilhada equivalente.
+- `bin/diagnostics_runtime.dll` (Windows) ou `lib/libdiagnostics_runtime.so` (Linux).
 - `bin/runtime_smoke.exe`: aplicação de demonstração que inicializa o Runtime,
   rejeita entradas inválidas e um segundo escritor, emite um evento, confirma
   persistência, encerra, reabre e verifica a recuperação.
 - `bin/diag_inspect.exe`: leitura e validação do journal, sem modificá-lo.
 - `include/diagnostics/diagnostics.h`: contrato C ABI experimental.
-- `lib/`: biblioteca de importação quando gerada pelo toolchain.
+- `lib/`: biblioteca compartilhada/import library e metadados CMake para consumidores nativos.
 
 ## Teste no Windows
 

@@ -13,14 +13,15 @@ Este plano é um compromisso de escopo para uma primeira entrega utilizável. N�
 3. **Persistência local**, com eventos permitidos, sequência, integridade e recuperação segura de segmento danificado. O backend será escolhido após a rodada final de comparação e testes; SQLite é candidato forte, não decisão antecipada.
 4. **Diagnostics Inspector**, utilitário simples para consultar sessões, eventos, falhas, integridade e estado de proteção. Não será o Manager central completo.
 5. **Aplicação de exemplo**, com integração C/C++ demonstrando inicialização, emissão de evento, flush, consulta de status e encerramento.
-6. **Pacote portátil de teste**, sem exigir instalação administrativa quando tecnicamente possível, acompanhado de instruções, limitações conhecidas e hashes dos artefatos.
+6. **Pacote SDK portátil reutilizável**, com Runtime, header C ABI, export CMake, exemplo C, Inspector e ZIP, sem exigir instalação administrativa quando tecnicamente possível, acompanhado de instruções, limitações conhecidas e hashes dos artefatos.
+7. **Piloto CIO**, primeiro consumidor real via adaptador `ctypes`, com eventos de ciclo de vida e comportamento degradado seguro quando o Runtime não estiver presente.
 
 ### Fora do escopo desta entrega
 
 - Manager central multiaplicação/multidispositivo.
 - Transmissão para servidor, nuvem ou telemetria externa.
 - Interface administrativa completa.
-- Integração automática com CIO, GED, Ponte ou outros executáveis reais.
+- Integrações de produção com GED, Ponte e outros executáveis. O piloto inicial do CIO é permitido, mas não será considerado integração de produção.
 - Garantia de compatibilidade com toda versão do Windows, x86 e x64 simultaneamente, ou com todos os PCs antigos antes dos testes em hardware representativo.
 - Certificação ISO 9001 ou alegação de conformidade/certificação.
 
@@ -87,3 +88,46 @@ Cada marco será reportado como **implementado**, **CI aprovado**, **artefato in
 - Inspector: utilitário CLI somente leitura criado para validar e listar metadados do journal; aguardando CI.
 - Limitações ainda abertas: Runtime não tem Supervisor/IPC, rotação/quarentena integrada, criptografia, Manager, política de retenção nem teste em Windows 7/x86/hardware EGT.
 - Pacote portátil de beta e teste em máquina limpa: ainda não entregues.
+
+
+## 8. Atualização — pacote reutilizável e piloto CIO
+
+- Criada branch `feature/reusable-sdk-package` e PR draft #5 para o Diagnostics.
+- O CMake instala/exporta o alvo `Diagnostics::Runtime`, header C ABI e metadados `find_package`; consumidor C externo foi adicionado para validar descoberta e link.
+- CI foi ampliado para validar instalação, smoke test do pacote, consumidor CMake externo e ZIP em Windows/Ubuntu. A primeira rodada identificou ajustes necessários no workflow/CPack; a rodada corrigida ainda está em execução.
+- Criada branch `feature/cio-diagnostics-pilot` e PR draft #17 no CIO.
+- O CIO tem adaptador opcional `ctypes`, valida versão ABI, registra início/encerramento e não falha quando a DLL não existe. O build inclui a DLL quando fornecida em `vendor/diagnostics/diagnostics_runtime.dll`.
+- O pacote nativo ainda não foi inspecionado como ZIP final nem executado dentro do CIO. A integração efetiva permanece pendente de CI verde, artefato disponível e teste ponta a ponta.
+- A compatibilidade para servidores é pela biblioteca carregada dentro de cada processo e diretório de dados independente; o pacote atual não instala um serviço/daemon e não substitui o Supervisor, ainda pendente.
+
+
+## 9. Atualização de validação — 11/12/2026 (substitui o estado provisório da seção 8)
+
+- O pacote SDK 0.1.0 passou no workflow [48836710127](https://github.com/Lvc4br/Diagnostics/actions/runs/48836710127), com jobs Windows x64 e Ubuntu x64 aprovados.
+- Nas duas plataformas passaram build, CTest, instalação, smoke test do pacote instalado, Inspector, consumidor CMake externo, geração ZIP e upload do artefato.
+- Os ZIPs de Actions foram baixados e inspecionados. O ZIP interno Windows tem 352.636 bytes; o ZIP interno Ubuntu tem 31.433 bytes. A DLL Runtime Windows tem 248.320 bytes e a biblioteca Linux 43.144 bytes. Hashes completos no [relatório SDK + CIO](REPORT_2026-12-11_SDK_CIO_STATUS.md).
+- Os artefatos de Actions têm expiração prevista para 25/12/2026; arquivar antes dessa data se necessário.
+- O CIO passou no workflow de testes [48836756402](https://github.com/Lvc4br/ponte/actions/runs/48836756402): Windows e Ubuntu, Python 3.11, 3.12 e 3.13.
+- O workflow de build [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) já havia concluído instalação, sintaxe e testes, mas o passo de geração do executável estava em execução na última consulta. Não declarar o CIO empacotado até o workflow concluir.
+- A DLL real ainda não foi incorporada e testada dentro do CIO.exe; isso é o próximo teste ponta a ponta.
+- Supervisor/IPC, Manager, criptografia, transmissão, retenção, Windows 7, x86 e validação em hardware EGT continuam pendentes.
+
+
+### Aditivo — build CIO concluído
+
+- Workflow [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) terminou com sucesso.
+- Artefato [CIO-Windows-Python313](https://github.com/Lvc4br/ponte/actions/runs/48836756405/artifacts/16552710307) publicado e inspecionado: contém `CIO.exe` de 111.495.036 bytes.
+- SHA-256 do executável: `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`.
+- Esse build foi feito sem `vendor/diagnostics/diagnostics_runtime.dll`; portanto, o CIO com Diagnostics nativo continua pendente.
+- Próximo critério de aceite do piloto: incorporar a DLL oficial, reconstruir o CIO, executar o executável e validar journal via Inspector. A existência do EXE e o sucesso do build não substituem o teste de execução em máquina Windows.
+
+
+## 10. Aditivo — pacote CIO com DLL e próximo marco Supervisor (11/12/2026)
+
+- Diagnostics prerelease [runtime-v0.1.0-experimental-ci2](https://github.com/Lvc4br/Diagnostics/releases/tag/runtime-v0.1.0-experimental-ci2) publicada com DLL, Inspector, header C ABI e checksum.
+- CIO baixou SDK versionado e validou os hashes no CI.
+- Testes CIO [48839192471](https://github.com/Lvc4br/ponte/actions/runs/48839192471): 6/6 jobs aprovados; DLL real carregada nos três jobs Windows; journal com eventos 1 e 6 validado pelo Inspector.
+- Build CIO [48839192516](https://github.com/Lvc4br/ponte/actions/runs/48839192516): sucesso; DLL incluída estruturalmente no bundle PyInstaller; CIO.exe 111.613.691 bytes, SHA-256 `db8d2c931bd9dbbb22026e82ec62c05f3cae3665978c36e5beeedf4c9a5e6d05`.
+- Um modo headless `--diagnostics-self-test` e passos de CI foram adicionados para inspecionar o bundle, executar o CIO.exe empacotado e validar o journal com Inspector. Run [48840802971](https://github.com/Lvc4br/ponte/actions/runs/48840802971) em andamento na última consulta; não declarar smoke test empacotado aprovado antes do sucesso.
+- Nova especificação [SUPERVISOR_MVP_SPEC.md](SUPERVISOR_MVP_SPEC.md) define processo independente por instância no MVP, named pipe local, handshake, ACK após persistência durável independente, reconexão idempotente, limites de recursos e testes de falha. É especificação, ainda não implementação.
+- Próximo desenvolvimento após o smoke test: implementar named pipe e Supervisor mínimo Windows x64, com journal independente e ACK pós-persistência. Sem Manager, serviço Windows, rede ou controle do aplicativo nesta etapa.

@@ -9,8 +9,16 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 add_library(diagnostics_runtime SHARED src/runtime.cpp)
-target_include_directories(diagnostics_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+add_library(Diagnostics::Runtime ALIAS diagnostics_runtime)
+set_target_properties(diagnostics_runtime PROPERTIES EXPORT_NAME Runtime)
+target_include_directories(diagnostics_runtime
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_definitions(diagnostics_runtime PRIVATE DIAG_BUILDING_RUNTIME)
 find_package(Threads REQUIRED)
 target_link_libraries(diagnostics_runtime PRIVATE Threads::Threads)
@@ -31,22 +39,42 @@ add_executable(runtime_smoke examples/runtime_smoke.c)
 target_include_directories(runtime_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(runtime_smoke PRIVATE diagnostics_runtime)
 if(UNIX)
-  set_target_properties(runtime_smoke PROPERTIES INSTALL_RPATH "$ORIGIN")
+  set_target_properties(runtime_smoke PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
-install(TARGETS diagnostics_runtime runtime_smoke diag_inspect
-  RUNTIME DESTINATION bin
-  LIBRARY DESTINATION bin
-  ARCHIVE DESTINATION lib)
+install(TARGETS diagnostics_runtime
+  EXPORT DiagnosticsRuntimeTargets
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(TARGETS runtime_smoke diag_inspect
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(EXPORT DiagnosticsRuntimeTargets
+  FILE DiagnosticsRuntimeTargets.cmake
+  NAMESPACE Diagnostics::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/DiagnosticsRuntime)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../include/diagnostics/diagnostics.h
-  DESTINATION include/diagnostics)
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/diagnostics)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/README_PORTABLE.md
   DESTINATION .)
+
+configure_package_config_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DiagnosticsRuntimeConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/DiagnosticsRuntimeConfig.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/DiagnosticsRuntime)
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/DiagnosticsRuntimeConfigVersion.cmake
+  VERSION 0.1.0
+  COMPATIBILITY SameMajorVersion)
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/DiagnosticsRuntimeConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/DiagnosticsRuntimeConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/DiagnosticsRuntime)
 
 set(CPACK_PACKAGE_NAME "Diagnostics-Runtime")
 set(CPACK_PACKAGE_VENDOR "Lvc4br")
 set(CPACK_PACKAGE_VERSION "0.1.0-experimental")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Local experimental Diagnostics Runtime")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Local experimental Diagnostics Runtime SDK")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 include(CPack)

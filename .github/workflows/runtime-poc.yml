@@ -2,9 +2,14 @@ name: Runtime native POC
 
 on:
   push:
-    branches: [experiment/native-journal-multiprocess]
+    branches:
+      - experiment/native-journal-multiprocess
+      - feature/reusable-sdk-package
   pull_request:
-    branches: [main, experiment/native-journal-benchmark]
+    branches:
+      - main
+      - experiment/native-journal-benchmark
+      - experiment/native-journal-multiprocess
   workflow_dispatch:
 
 permissions:
@@ -45,11 +50,16 @@ jobs:
         run: |
           ./package-root/bin/runtime_smoke "$PWD/package-smoke-data"
           ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
+      - name: Build external CMake consumer
+        run: |
+          cmake -S runtime/examples/cmake-consumer -B build/consumer -DDiagnosticsRuntime_DIR=${{ github.workspace }}/package-root/lib/cmake/DiagnosticsRuntime
+          cmake --build build/consumer --config Release --parallel
       - name: Create ZIP package
-        run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
+        run: cpack --config build/CPackConfig.cmake -C Release -B dist
       - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
           name: diagnostics-runtime-beta-${{ matrix.name }}
           path: dist/*.zip
           if-no-files-found: error
+          retention-days: 14
