@@ -444,8 +444,19 @@ static bool validate_locked_file(const fs::path& journal, int expected,
             try { sequences.push_back(std::stoull(line.substr(begin,end-begin))); }
             catch (...) { malformed=true; break; }
         }
-        if (!in.eof()) malformed=true;
-        if (!line.empty() && !in.eof()) malformed=true;
+        if (in.bad()) malformed=true;
+        // A final JSONL record is valid only when terminated by a newline.
+        if (!malformed) {
+            std::ifstream tail(journal, std::ios::binary);
+            tail.seekg(0, std::ios::end);
+            const auto size = tail.tellg();
+            if (size > 0) {
+                tail.seekg(-1, std::ios::end);
+                char last = 0;
+                tail.get(last);
+                if (!tail || last != '\n') malformed = true;
+            }
+        }
     }
     std::sort(sequences.begin(),sequences.end());
     complete = !malformed && sequences.size()==static_cast<std::size_t>(expected);
@@ -457,7 +468,9 @@ static bool validate_locked_file(const fs::path& journal, int expected,
 }
 
 static bool file_lock_multiprocess_test(const fs::path& root,
-        const std::string& executable, bool binary, bool& recovery_ok) {
+        const std::string& executable, bool binary, bool& recovery_ok,
+        bool& incomplete_tail_detected) {
+    incomplete_tail_detected = false;
     constexpr int writers=4, per_writer=250;
     const fs::path journal=root/(binary?"multiprocess-locked.bin":"multiprocess-locked.jsonl");
     const fs::path lock_path=journal.string()+".lock";
@@ -470,7 +483,19 @@ static bool file_lock_multiprocess_test(const fs::path& root,
         });
     for(auto& t:launchers)t.join();
     if(!ok.load()) return false;
-    return validate_locked_file(journal,writers*per_writer,binary,recovery_ok);
+    if (!validate_locked_file(journal,writers*per_writer,binary,recovery_ok)) return false;
+    if (binary) return true;
+
+    // Remove the final newline to simulate a torn final JSONL record.
+    const fs::path incomplete = root / "multiprocess-locked-incomplete.jsonl";
+    fs::copy_file(journal, incomplete, fs::copy_options::overwrite_existing);
+    const auto size = fs::file_size(incomplete);
+    if (size == 0) return false;
+    fs::resize_file(incomplete, size - 1);
+    bool incomplete_is_complete = true;
+    validate_locked_file(incomplete, writers*per_writer, false, incomplete_is_complete);
+    incomplete_tail_detected = !incomplete_is_complete;
+    return incomplete_tail_detected;
 }
 
 static bool sqlite_process_writer_child(const fs::path& path, int writer, int events) {
@@ -839,8 +864,12 @@ int main(int argc, char** argv) {
     bool sqlite_concurrent_writers_ok = false, sqlite_concurrent_reader_ok = false;
     bool sqlite_concurrent_processes_ok = false;
     bool binary_multiprocess_recovery = false, jsonl_multiprocess_recovery = false;
-    const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true, binary_multiprocess_recovery);
-    const bool jsonl_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], false, jsonl_multiprocess_recovery);
+    bool jsonl_multiprocess_incomplete_tail_detected = false;
+    bool binary_multiprocess_tail_unused = false;
+    const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true,
+        binary_multiprocess_recovery, binary_multiprocess_tail_unused);
+    const bool jsonl_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], false,
+        jsonl_multiprocess_recovery, jsonl_multiprocess_incomplete_tail_detected);
     if (!binary_multiprocess_ok || !jsonl_multiprocess_ok) return 8;
     if (!run_sqlite_self_tests(root, root / "events.sqlite3", sqlite_integrity_ok,
             sqlite_corruption_detected, sqlite_rollback_ok, sqlite_concurrent_writers_ok,
@@ -864,6 +893,7 @@ int main(int argc, char** argv) {
         << ",\"binary_recovery_complete\":" << (binary_multiprocess_recovery ? "true" : "false")
         << ",\"jsonl_multiprocess\":" << (jsonl_multiprocess_ok ? "true" : "false")
         << ",\"jsonl_recovery_complete\":" << (jsonl_multiprocess_recovery ? "true" : "false")
+        << ",\"jsonl_incomplete_tail_detected\":" << (jsonl_multiprocess_incomplete_tail_detected ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
