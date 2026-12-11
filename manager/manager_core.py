@@ -159,6 +159,31 @@ class DiagnosticsManager:
                 "backup_id": backup_id, "backup_sha256": backup_hash,
                 "validation_state": "VALIDATED", "backup_state": "BACKUP_VERIFIED"}
 
+    def ingest_supervisor_journal(self, journal_path: str | Path, *, device_id: str) -> dict[str, Any]:
+        """Validate and ingest a complete Supervisor v1 binary journal offline."""
+        from .supervisor_import import (
+            MAX_BYTES, SupervisorImportError, supervisor_journal_to_dossier,
+        )
+        source = Path(journal_path)
+        try:
+            size = source.stat().st_size
+            if size <= 0 or size > MAX_BYTES:
+                raise ManagerError("Supervisor journal size outside allowed limit")
+            raw = source.read_bytes()
+            dossier = supervisor_journal_to_dossier(raw, device_id=device_id)
+        except SupervisorImportError as exc:
+            raise ManagerError(str(exc)) from exc
+        encoded = _canonical_json(dossier)
+        temporary = self.root / f".supervisor-import-{uuid.uuid4().hex}.json"
+        try:
+            self._write_durable(temporary, encoded)
+            return self.ingest(temporary)
+        finally:
+            try:
+                temporary.unlink()
+            except FileNotFoundError:
+                pass
+
     def authorize_local_deletion(self, package_id: str) -> dict[str, Any]:
         with closing(sqlite3.connect(self.db_path)) as db:
             row = db.execute("""SELECT package_sha256, schema_version, backup_id, backup_sha256,
