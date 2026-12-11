@@ -39,7 +39,7 @@ struct ChildProcess {
 bool start_supervisor(const std::wstring& executable, const std::wstring& pipe,
                       const fs::path& directory, ChildProcess& child) {
     std::wstring command = L"\"" + executable + L"\" \"" + pipe + L"\" \"" +
-        directory.wstring() + L"\" --once";
+        directory.wstring() + L"\"";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     return CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
@@ -50,6 +50,16 @@ bool wait_pipe(const std::wstring& pipe, DWORD timeout_ms) {
     do {
         if (WaitNamedPipeW(pipe.c_str(), 50)) return true;
         Sleep(10);
+    } while (GetTickCount64() < deadline);
+    return false;
+}
+bool wait_journal_size(const fs::path& path, std::uintmax_t expected, DWORD timeout_ms) {
+    const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+    do {
+        std::error_code ec;
+        if (fs::exists(path, ec) && !ec && fs::file_size(path, ec) == expected && !ec)
+            return true;
+        Sleep(20);
     } while (GetTickCount64() < deadline);
     return false;
 }
@@ -148,43 +158,35 @@ int wmain(int argc, wchar_t** argv) {
     diag_handle runtime = nullptr;
     if (!initialize_runtime(runtime_dir, runtime) || !configure_runtime(runtime, pipe_name) ||
         !emit_and_flush(runtime, DIAG_EVENT_APP_START) || !wait_supervisor_normal(runtime, 5000) ||
-        !wait_child(first_supervisor, 5000)) {
+        !wait_journal_size(supervisor_dir / L"supervisor-events.bin", sizeof(JournalFrame), 3000)) {
         if (runtime) diag_shutdown(&runtime, 5000);
         stop_child(first_supervisor);
         return 5;
     }
 
-    // Persist a second event while the Supervisor is offline, then close Runtime.
+    // Simulate Supervisor loss after event 1 is durably stored.
+    stop_child(first_supervisor);
     if (!emit_and_flush(runtime, DIAG_EVENT_OPERATION_START) ||
         diag_shutdown(&runtime, 5000) != DIAG_OK) {
         if (runtime) diag_shutdown(&runtime, 5000);
         return 6;
     }
 
-    // Restart Runtime and Supervisor. First connection discovers the Supervisor's
-    // durable high-water mark (1); the Runtime then retries event 2.
-    ChildProcess replay_supervisor{};
-    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, replay_supervisor) ||
+    // Restart both components. Runtime must discover high-water 1 and replay
+    // only event 2; the Supervisor journal must contain exactly two frames.
+    ChildProcess restarted_supervisor{};
+    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, restarted_supervisor) ||
         !wait_pipe(pipe_name, 5000) || !initialize_runtime(runtime_dir, runtime) ||
-        !configure_runtime(runtime, pipe_name) || !wait_child(replay_supervisor, 5000)) {
+        !configure_runtime(runtime, pipe_name) ||
+        !wait_journal_size(supervisor_dir / L"supervisor-events.bin", 2 * sizeof(JournalFrame), 7000) ||
+        !wait_supervisor_normal(runtime, 2000)) {
         if (runtime) diag_shutdown(&runtime, 5000);
-        stop_child(replay_supervisor);
+        stop_child(restarted_supervisor);
         return 7;
     }
 
-    // Give the Runtime worker time to observe the server exit, then start a
-    // fresh Supervisor instance. The still-pending sequence 2 must be replayed.
-    Sleep(1200);
-    ChildProcess final_supervisor{};
-    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, final_supervisor) ||
-        !wait_pipe(pipe_name, 5000) || !wait_child(final_supervisor, 7000) ||
-        !wait_supervisor_normal(runtime, 1000)) {
-        if (runtime) diag_shutdown(&runtime, 5000);
-        stop_child(final_supervisor);
-        return 8;
-    }
-
     const auto shutdown = diag_shutdown(&runtime, 5000);
+    stop_child(restarted_supervisor);
     const bool journal_ok = validate_journal(supervisor_dir / L"supervisor-events.bin");
     if (shutdown != DIAG_OK || !journal_ok) {
         std::wcerr << L"Replay smoke failed: shutdown=" << shutdown
