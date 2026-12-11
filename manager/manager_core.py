@@ -22,6 +22,9 @@ SCHEMA_VERSION = 1
 MAX_PACKAGE_BYTES = 4 * 1024 * 1024
 ID_RE = re.compile(r"^[a-f0-9-]{36}$")
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
+PROJECT_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+OCCURRENCE_STATES = {"NEW", "ACKNOWLEDGED", "IN_PROGRESS", "RESOLVED"}
+PRIORITY_BY_SEVERITY = {1: 10, 2: 30, 3: 70, 4: 100}
 EVENT_CODES = set(range(1, 8))
 SEVERITIES = {1, 2, 3, 4}
 PROTECTION_STATES = {"NORMAL", "DEGRADED", "CRITICAL", "UNKNOWN"}
@@ -127,9 +130,87 @@ class DiagnosticsManager:
                 received_utc INTEGER NOT NULL, validation_state TEXT NOT NULL,
                 backup_state TEXT NOT NULL
             )""")
+            package_columns = {row[1] for row in db.execute("PRAGMA table_info(packages)")}
+            if "project_id" not in package_columns:
+                db.execute("ALTER TABLE packages ADD COLUMN project_id TEXT")
+            if "device_id" not in package_columns:
+                db.execute("ALTER TABLE packages ADD COLUMN device_id TEXT")
+            db.execute("""CREATE TABLE IF NOT EXISTS projects (
+                project_id TEXT PRIMARY KEY, project_key TEXT NOT NULL UNIQUE,
+                display_name TEXT NOT NULL, created_utc INTEGER NOT NULL,
+                state TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS devices (
+                device_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+                created_utc INTEGER NOT NULL, state TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS occurrences (
+                occurrence_id TEXT PRIMARY KEY, project_id TEXT, device_id TEXT NOT NULL,
+                package_id TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE,
+                event_code INTEGER NOT NULL, severity INTEGER NOT NULL,
+                priority INTEGER NOT NULL, timestamp_utc INTEGER NOT NULL,
+                protection_state TEXT NOT NULL, state TEXT NOT NULL,
+                received_utc INTEGER NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS event_catalog (
+                event_code INTEGER NOT NULL, catalog_version INTEGER NOT NULL,
+                component TEXT NOT NULL, label TEXT NOT NULL,
+                PRIMARY KEY(event_code, catalog_version)
+            )""")
+            catalog = [
+                (1, 1, "application", "Aplicação iniciada"),
+                (2, 1, "application", "Operação iniciada"),
+                (3, 1, "application", "Operação concluída"),
+                (4, 1, "application", "Aviso"),
+                (5, 1, "application", "Erro"),
+                (6, 1, "application", "Aplicação encerrada"),
+                (7, 1, "application", "Falha fatal"),
+            ]
+            db.executemany("INSERT OR IGNORE INTO event_catalog VALUES (?, ?, ?, ?)", catalog)
             db.commit()
 
-    def ingest(self, dossier_path: str | Path) -> dict[str, Any]:
+    def register_project(self, project_key: str, display_name: str) -> dict[str, Any]:
+        if not isinstance(project_key, str) or not PROJECT_KEY_RE.fullmatch(project_key):
+            raise ManagerError("invalid project key")
+        if not isinstance(display_name, str) or not display_name.strip() or len(display_name.strip()) > 80:
+            raise ManagerError("invalid project display name")
+        if any(ord(char) < 32 for char in display_name):
+            raise ManagerError("project display name contains control characters")
+        project_id = str(uuid.uuid4())
+        with closing(sqlite3.connect(self.db_path)) as db:
+            try:
+                db.execute("INSERT INTO projects VALUES (?, ?, ?, ?, 'ACTIVE')",
+                           (project_id, project_key, display_name.strip(), int(time.time())))
+                db.commit()
+            except sqlite3.IntegrityError as exc:
+                raise ManagerError("project key already exists") from exc
+        return {"project_id": project_id, "project_key": project_key,
+                "display_name": display_name.strip(), "state": "ACTIVE"}
+
+    def register_device(self, project_id: str, device_id: str) -> dict[str, Any]:
+        try:
+            normalized_device = str(uuid.UUID(device_id))
+            normalized_project = str(uuid.UUID(project_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ManagerError("project and device IDs must be UUIDs") from exc
+        with closing(sqlite3.connect(self.db_path)) as db:
+            if not db.execute("SELECT 1 FROM projects WHERE project_id=? AND state='ACTIVE'",
+                              (normalized_project,)).fetchone():
+                raise ManagerError("active project not found")
+            existing = db.execute("SELECT project_id FROM devices WHERE device_id=?",
+                                  (normalized_device,)).fetchone()
+            if existing:
+                if existing[0] != normalized_project:
+                    raise ManagerError("device is already assigned to another project")
+                return {"device_id": normalized_device, "project_id": normalized_project,
+                        "state": "ACTIVE"}
+            db.execute("INSERT INTO devices VALUES (?, ?, ?, 'ACTIVE')",
+                       (normalized_device, normalized_project, int(time.time())))
+            db.commit()
+        return {"device_id": normalized_device, "project_id": normalized_project,
+                "state": "ACTIVE"}
+
+    def ingest(self, dossier_path: str | Path, *, project_id: str | None = None) -> dict[str, Any]:
         source = Path(dossier_path)
         size = source.stat().st_size
         if size <= 0 or size > MAX_PACKAGE_BYTES:
@@ -140,6 +221,17 @@ class DiagnosticsManager:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ManagerError("package is not valid UTF-8 JSON") from exc
         package_id = dossier["package_id"]
+        if project_id is not None:
+            try:
+                project_id = str(uuid.UUID(project_id))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ManagerError("project_id must be a UUID") from exc
+            with closing(sqlite3.connect(self.db_path)) as db:
+                registered = db.execute("""SELECT 1 FROM devices
+                    WHERE device_id=? AND project_id=? AND state='ACTIVE'""",
+                    (dossier["device_id"], project_id)).fetchone()
+                if not registered:
+                    raise ManagerError("device is not registered in the selected project")
         package_hash = hashlib.sha256(raw).hexdigest()
         stored = self.incoming / f"{package_id}.json"
         backup_id = str(uuid.uuid4())
@@ -152,14 +244,29 @@ class DiagnosticsManager:
         if not hmac.compare_digest(package_hash, stored_hash) or not hmac.compare_digest(package_hash, backup_hash):
             raise ManagerError("stored package or backup hash mismatch")
         with closing(sqlite3.connect(self.db_path)) as db:
-            db.execute("""INSERT INTO packages VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDATED', 'BACKUP_VERIFIED')""",
-                       (package_id, SCHEMA_VERSION, package_hash, size, backup_id, backup_hash, int(time.time())))
+            db.execute("""INSERT INTO packages
+                (package_id, schema_version, package_sha256, package_bytes, backup_id,
+                 backup_sha256, received_utc, validation_state, backup_state, project_id, device_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDATED', 'BACKUP_VERIFIED', ?, ?)""",
+                (package_id, SCHEMA_VERSION, package_hash, size, backup_id, backup_hash,
+                 int(time.time()), project_id, dossier["device_id"]))
+            received_utc = int(time.time())
+            occurrence_rows = []
+            for event in dossier["events"]:
+                occurrence_rows.append((
+                    str(uuid.uuid4()), project_id, dossier["device_id"], package_id,
+                    event["event_id"], event["event_code"], event["severity"],
+                    PRIORITY_BY_SEVERITY[event["severity"]], event["timestamp_utc"],
+                    event["protection_state"], "NEW", received_utc,
+                ))
+            db.executemany("""INSERT INTO occurrences VALUES
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", occurrence_rows)
             db.commit()
         return {"package_id": package_id, "package_sha256": package_hash,
                 "backup_id": backup_id, "backup_sha256": backup_hash,
                 "validation_state": "VALIDATED", "backup_state": "BACKUP_VERIFIED"}
 
-    def ingest_supervisor_journal(self, journal_path: str | Path, *, device_id: str) -> dict[str, Any]:
+    def ingest_supervisor_journal(self, journal_path: str | Path, *, device_id: str, project_id: str | None = None) -> dict[str, Any]:
         """Validate and ingest a complete Supervisor v1 binary journal offline."""
         from .supervisor_import import (
             MAX_BYTES, SupervisorImportError, supervisor_journal_to_dossier,
@@ -177,12 +284,55 @@ class DiagnosticsManager:
         temporary = self.root / f".supervisor-import-{uuid.uuid4().hex}.json"
         try:
             self._write_durable(temporary, encoded)
-            return self.ingest(temporary)
+            return self.ingest(temporary, project_id=project_id)
         finally:
             try:
                 temporary.unlink()
             except FileNotFoundError:
                 pass
+
+    def list_occurrences(self, *, project_id: str | None = None,
+                         state: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ManagerError("occurrence limit must be between 1 and 1000")
+        if state is not None and state not in OCCURRENCE_STATES:
+            raise ManagerError("invalid occurrence state")
+        clauses: list[str] = []
+        params: list[Any] = []
+        if project_id is not None:
+            try:
+                project_id = str(uuid.UUID(project_id))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ManagerError("project_id must be a UUID") from exc
+            clauses.append("project_id=?")
+            params.append(project_id)
+        if state is not None:
+            clauses.append("state=?")
+            params.append(state)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with closing(sqlite3.connect(self.db_path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("""SELECT occurrence_id, project_id, device_id, package_id,
+                event_id, event_code, severity, priority, timestamp_utc,
+                protection_state, state, received_utc
+                FROM occurrences""" + where +
+                " ORDER BY priority DESC, timestamp_utc DESC LIMIT ?",
+                (*params, limit)).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_occurrence_state(self, occurrence_id: str, state: str) -> None:
+        if state not in OCCURRENCE_STATES:
+            raise ManagerError("invalid occurrence state")
+        try:
+            normalized_id = str(uuid.UUID(occurrence_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ManagerError("occurrence_id must be a UUID") from exc
+        with closing(sqlite3.connect(self.db_path)) as db:
+            cursor = db.execute("UPDATE occurrences SET state=? WHERE occurrence_id=?",
+                                (state, normalized_id))
+            if cursor.rowcount != 1:
+                raise ManagerError("occurrence not found")
+            db.commit()
 
     def authorize_local_deletion(self, package_id: str) -> dict[str, Any]:
         with closing(sqlite3.connect(self.db_path)) as db:
