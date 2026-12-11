@@ -69,3 +69,25 @@ Os artefatos foram baixados e inspecionados. ZIPs internos:
 A DLL Windows mede 248.320 bytes; a biblioteca Linux mede 43.144 bytes. Os hashes dos arquivos de artefato Actions e a lista de conteúdo estão no [relatório completo](REPORT_2026-12-11_SDK_CIO_STATUS.md).
 
 Essa validação cobre os runners atuais de CI. Não declara compatibilidade com Windows 7, x86, todas as versões de Windows Server ou hardware legado. O pacote continua experimental e não inclui Supervisor, IPC autenticado, criptografia, Manager ou política de retenção.
+
+
+## Distribuição Windows x64 versionada — 11/12/2026
+
+A pré-versão experimental está publicada em:
+[Diagnostics Runtime 0.1.0 experimental — Windows x64](https://github.com/Lvc4br/Diagnostics/releases/tag/runtime-v0.1.0-experimental-ci2).
+
+Assets:
+- `diagnostics_runtime.dll` — 248.320 bytes; SHA-256 `02c26299a5350c65399b4d7e244946fe589aa93911e7bf57e53e8f00e75665f7`.
+- `diag_inspect.exe` — 281.600 bytes; SHA-256 `66be577e98257ea8c1e23e6faccc5ec290987c072017e01e1c5f4b01b8fa33dd`.
+- `diagnostics.h` — header público C ABI.
+- `diagnostics_runtime.dll.sha256` — checksum distribuído junto ao binário.
+
+A release é marcada como **prerelease** e não representa versão de produção. Consumidores Windows x64 podem baixar a DLL e conferir o hash antes de incluí-la no próprio pacote. A distribuição deve permanecer por processo: cada aplicação hospedeira carrega a biblioteca no seu próprio processo e usa diretório de journal separado.
+
+Exemplo PowerShell de verificação após download:
+
+```powershell
+Get-FileHash .\diagnostics_runtime.dll -Algorithm SHA256
+```
+
+O hash esperado é o registrado acima. Não reutilizar esse binário em x86, ARM, Linux ou macOS.
