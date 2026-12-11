@@ -41,13 +41,13 @@ int wmain(int argc, wchar_t** argv) {
     const fs::path directory(argv[2]); std::error_code ec; fs::remove_all(directory,ec); fs::create_directories(directory,ec);
     std::wstring command=L"\""+std::wstring(argv[1])+L"\" \""+pipe_name+L"\" \""+directory.wstring()+L"\" --once";
     STARTUPINFOW si{}; si.cb=sizeof(si); PROCESS_INFORMATION pi{};
-    if(!CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) return 3;
+    if(!CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) { std::wcerr<<L"CreateProcess failed: "<<GetLastError()<<L"\\n"; return 3; }
     HANDLE pipe=INVALID_HANDLE_VALUE;
     for(int i=0;i<100;++i) {
         if(WaitNamedPipeW(pipe_name.c_str(),100)) { pipe=CreateFileW(pipe_name.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr); if(pipe!=INVALID_HANDLE_VALUE) break; }
         Sleep(50);
     }
-    if(pipe==INVALID_HANDLE_VALUE) { TerminateProcess(pi.hProcess,9); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return 4; }
+    if(pipe==INVALID_HANDLE_VALUE) { std::wcerr<<L"Pipe connect failed: "<<GetLastError()<<L"\\n"; TerminateProcess(pi.hProcess,9); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return 4; }
     Frame hello{}; hello.type=1;
     for(int i=0;i<16;++i) { hello.instance_id[i]=static_cast<std::uint8_t>(i+1); hello.session_id[i]=static_cast<std::uint8_t>(i+33); }
     finish(hello);
