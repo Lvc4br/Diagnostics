@@ -860,6 +860,10 @@ int main(int argc, char** argv) {
         << ",\"concurrent_writers\":" << (sqlite_concurrent_writers_ok ? "true" : "false")
         << ",\"concurrent_reader\":" << (sqlite_concurrent_reader_ok ? "true" : "false")
         << ",\"concurrent_processes\":" << (sqlite_concurrent_processes_ok ? "true" : "false")
+        << "},\"file_lock_self_tests\":{\"binary_multiprocess\":" << (binary_multiprocess_ok ? "true" : "false")
+        << ",\"binary_recovery_complete\":" << (binary_multiprocess_recovery ? "true" : "false")
+        << ",\"jsonl_multiprocess\":" << (jsonl_multiprocess_ok ? "true" : "false")
+        << ",\"jsonl_recovery_complete\":" << (jsonl_multiprocess_recovery ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
