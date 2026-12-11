@@ -4,7 +4,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from manager_core import DiagnosticsManager, ManagerError
+from manager.manager_core import DiagnosticsManager, ManagerError
 
 
 def dossier(package_id="pkg_test_0001"):
