@@ -79,5 +79,17 @@ set(CPACK_GENERATOR "ZIP")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 include(CPack)
 
+if(WIN32)
+  add_executable(diagnostics_supervisor ../supervisor/src/supervisor.cpp)
+  target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
+  target_link_libraries(diagnostics_supervisor PRIVATE advapi32)
+
+  add_executable(supervisor_smoke ../supervisor/tests/supervisor_smoke.cpp)
+  target_compile_options(supervisor_smoke PRIVATE /W4 /permissive-)
+  add_test(NAME supervisor_named_pipe_smoke
+    COMMAND supervisor_smoke $<TARGET_FILE:diagnostics_supervisor>
+            ${CMAKE_CURRENT_BINARY_DIR}/supervisor-smoke-data)
+endif()
+
 enable_testing()
 add_test(NAME runtime_smoke COMMAND runtime_smoke ${CMAKE_CURRENT_BINARY_DIR}/runtime-smoke-data)
