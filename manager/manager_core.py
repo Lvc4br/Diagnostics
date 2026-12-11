@@ -142,7 +142,7 @@ class DiagnosticsManager:
         stored_hash, backup_hash = _sha256(stored), _sha256(backup)
         if not hmac.compare_digest(package_hash, stored_hash) or not hmac.compare_digest(package_hash, backup_hash):
             raise ManagerError("stored package or backup hash mismatch")
-        with sqlite3.connect(self.db_path) as db:
+        with closing(sqlite3.connect(self.db_path)) as db:
             db.execute("""INSERT INTO packages VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDATED', 'BACKUP_VERIFIED')""",
                        (package_id, SCHEMA_VERSION, package_hash, size, backup_id, backup_hash, int(time.time())))
             db.commit()
@@ -151,7 +151,7 @@ class DiagnosticsManager:
                 "validation_state": "VALIDATED", "backup_state": "BACKUP_VERIFIED"}
 
     def authorize_local_deletion(self, package_id: str) -> dict[str, Any]:
-        with sqlite3.connect(self.db_path) as db:
+        with closing(sqlite3.connect(self.db_path)) as db:
             row = db.execute("""SELECT package_sha256, schema_version, backup_id, backup_sha256,
                 validation_state, backup_state FROM packages WHERE package_id=?""", (package_id,)).fetchone()
         if not row:
@@ -180,7 +180,7 @@ class DiagnosticsManager:
             path = Path(local_package)
             if not path.is_file() or _sha256(path) != claims["package_sha256"]:
                 return False
-            with sqlite3.connect(self.db_path) as db:
+            with closing(sqlite3.connect(self.db_path)) as db:
                 row = db.execute("""SELECT package_sha256, schema_version, backup_id, backup_sha256,
                     validation_state, backup_state FROM packages WHERE package_id=?""",
                     (claims["package_id"],)).fetchone()
