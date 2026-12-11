@@ -52,7 +52,7 @@ jobs:
           ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
       - name: Build external CMake consumer
         run: |
-          cmake -S runtime/examples/cmake-consumer -B build/consumer -DCMAKE_PREFIX_PATH=package-root
+          cmake -S runtime/examples/cmake-consumer -B build/consumer -DDiagnosticsRuntime_DIR=${{ github.workspace }}/package-root/lib/cmake/DiagnosticsRuntime
           cmake --build build/consumer --config Release --parallel
       - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
