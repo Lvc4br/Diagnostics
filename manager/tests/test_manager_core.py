@@ -52,6 +52,28 @@ class ManagerCoreTests(unittest.TestCase):
             with self.assertRaises(ManagerError):
                 manager.ingest(source)
 
+    def test_rejects_boolean_numbers_malformed_uuid_and_invalid_state_type(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = DiagnosticsManager(Path(temp) / "manager")
+            source = Path(temp) / "invalid.json"
+            invalid_cases = []
+            data = dossier()
+            data["created_utc"] = True
+            invalid_cases.append(data)
+            data = dossier()
+            data["events"][0]["severity"] = True
+            invalid_cases.append(data)
+            data = dossier()
+            data["events"][0]["event_id"] = "------------------------------------"
+            invalid_cases.append(data)
+            data = dossier()
+            data["protection_state"] = []
+            invalid_cases.append(data)
+            for data in invalid_cases:
+                source.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(ManagerError):
+                    manager.ingest(source)
+
     def test_rejects_unknown_event_code(self):
         with tempfile.TemporaryDirectory() as temp:
             data = dossier()
