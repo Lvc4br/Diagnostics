@@ -84,3 +84,17 @@ Both artifacts report `binary_lock_timeout_bounded=true` and `jsonl_lock_timeout
 This validates bounded waiting in the experiment, not a production Runtime timeout policy. Production semantics still need explicit retry, cancellation, queue, and host-nonblocking rules. Same-host local-filesystem limitation remains; no power-loss, partial-batch atomicity, or network-share claim is made.
 
 Next: inject controlled write and sync failures through a test I/O abstraction, distinguishing accepted, written, synchronized, and recoverable records. No backend is selected.
+
+
+## Controlled journal I/O failures — passed
+
+CI run 48821951146 passed on Ubuntu x64/GCC 15.2 and Windows x64/MSVC 1952. Both artifacts report:
+- `write_failure_detected=true`
+- `partial_record_recovered=true`
+- `sync_failure_not_confirmed=true`
+
+The tests cover three deliberately controlled cases: a write/open failure using a nonexistent parent directory; a binary journal containing one complete frame followed by a 17-byte partial frame, where the complete prior frame is recovered and the damaged tail detected; and an injected sync failure after the userspace stream is flushed, where the test refuses to report durable success.
+
+**Important limits:** the write failure is not disk-full; the partial frame is a deterministic short-write simulation, not a real power interruption; and sync failure is injected by a test hook, not returned by a real OS `FlushFileBuffers`/`fdatasync` failure. Immediate readback after injected sync failure does not prove survival after power loss. The new failure tests do not yet cover equivalent JSONL short-write positions or all points within a batch.
+
+The result reinforces a mandatory state distinction: API-accepted, written, OS-sync-requested/succeeded, recoverable after reopen, and independently persisted by Supervisor are separate facts. A failed sync must never be reported as durable confirmation. No backend is selected.
