@@ -1,0 +1,22 @@
+# Diagnostics Manager — local ingestion MVP
+
+This module is an experimental, offline-first Manager core. It is not a network server and does not accept remote connections.
+
+## Responsibilities
+- validate a versioned, allowlisted dossier envelope;
+- store the received package and its metadata in SQLite;
+- create a separate backup copy and verify its SHA-256;
+- issue a per-package deletion authorization only after the stored copy and backup are durable and hash-verified;
+- verify that authorization against the exact local package before a caller may delete it.
+
+The Manager never deletes the Runtime's local dossier itself. The host application must verify the token and delete only the exact package it names. Missing/invalid token, mismatched hash, failed backup, or unavailable Manager means retain the local copy.
+
+## Prototype limitations
+- local filesystem only; no HTTP/TLS listener, remote identity, user/role model, or central multi-host deployment;
+- local HMAC key protects authorization integrity but does not replace OS ACLs, key rotation, or a managed key vault;
+- SQLite and filesystem durability guarantees must be validated on target storage;
+- no personal data, machine names, paths, engineering values, free text, or document contents are accepted;
+- this is not production-ready and does not claim ISO 9001 certification or conformity.
+
+## Run tests
+`python -m unittest discover -s manager/tests -v`
