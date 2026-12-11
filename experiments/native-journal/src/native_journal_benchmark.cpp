@@ -1018,15 +1018,23 @@ static bool segment_rotation_self_tests(const fs::path& root,
         out.flush();
         if (!out) return false;
     }
-    std::ifstream bi(bp, std::ios::binary);
-    const std::string before((std::istreambuf_iterator<char>(bi)), std::istreambuf_iterator<char>());
+    std::string before;
+    {
+        std::ifstream bi(bp, std::ios::binary);
+        if (!bi) return false;
+        before.assign(std::istreambuf_iterator<char>(bi), std::istreambuf_iterator<char>());
+    }
     std::uint64_t count = 0; bool damaged = false;
     if (!recover_binary(bp, count, damaged) || count != 1 || !damaged) return false;
     std::error_code ec;
     fs::rename(bp, bq, ec);
     if (ec || fs::exists(bp) || !fs::exists(bq)) return false;
-    std::ifstream bqi(bq, std::ios::binary);
-    const std::string quarantined((std::istreambuf_iterator<char>(bqi)), std::istreambuf_iterator<char>());
+    std::string quarantined;
+    {
+        std::ifstream bqi(bq, std::ios::binary);
+        if (!bqi) return false;
+        quarantined.assign(std::istreambuf_iterator<char>(bqi), std::istreambuf_iterator<char>());
+    }
     binary_quarantine_ok = before == quarantined;
     {
         std::ofstream out(bn, std::ios::binary | std::ios::trunc);
@@ -1051,14 +1059,22 @@ static bool segment_rotation_self_tests(const fs::path& root,
         out.flush();
         if (!out) return false;
     }
-    std::ifstream ji(jp, std::ios::binary);
-    const std::string jbefore((std::istreambuf_iterator<char>(ji)), std::istreambuf_iterator<char>());
+    std::string jbefore;
+    {
+        std::ifstream ji(jp, std::ios::binary);
+        if (!ji) return false;
+        jbefore.assign(std::istreambuf_iterator<char>(ji), std::istreambuf_iterator<char>());
+    }
     count = 0; damaged = false;
     if (!recover_jsonl(jp, count, damaged) || count != 1 || !damaged) return false;
     fs::rename(jp, jq, ec);
     if (ec || fs::exists(jp) || !fs::exists(jq)) return false;
-    std::ifstream jqi(jq, std::ios::binary);
-    const std::string jquarantined((std::istreambuf_iterator<char>(jqi)), std::istreambuf_iterator<char>());
+    std::string jquarantined;
+    {
+        std::ifstream jqi(jq, std::ios::binary);
+        if (!jqi) return false;
+        jquarantined.assign(std::istreambuf_iterator<char>(jqi), std::istreambuf_iterator<char>());
+    }
     jsonl_quarantine_ok = jbefore == jquarantined;
     {
         std::ofstream out(jn, std::ios::binary | std::ios::trunc);
