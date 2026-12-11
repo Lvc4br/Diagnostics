@@ -318,7 +318,7 @@ class DiagnosticsManager:
                 "validation_state": "VALIDATED", "backup_state": "BACKUP_VERIFIED"}
 
     def ingest_supervisor_journal(self, journal_path: str | Path, *, device_id: str, project_id: str | None = None) -> dict[str, Any]:
-        """Validate and ingest a complete Supervisor v1 binary journal offline."""
+        """Validate and ingest a complete Supervisor v2 binary journal offline."""
         from .supervisor_import import (
             MAX_BYTES, SupervisorImportError, supervisor_journal_to_dossier,
         )
