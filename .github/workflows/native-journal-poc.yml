@@ -2,9 +2,9 @@ name: Native journal benchmark (experimental)
 
 on:
   push:
-    branches: [experiment/native-journal-benchmark]
+    branches: [experiment/native-journal-benchmark, experiment/native-journal-multiprocess]
   pull_request:
-    branches: [main]
+    branches: [main, experiment/native-journal-benchmark]
   workflow_dispatch:
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Windows'
         run: .\build\Release\native_journal_benchmark.exe --events 20000 --batch 100 --output native-results.json
       - name: Validate result JSON
-        run: python -c "import json; d=json.load(open('native-results.json')); assert len(d['results']) == 3; assert all(x['events_written'] == 20000 and x['events_recovered'] == 20000 and x['recovery_complete'] for x in d['results']); assert all(d['recovery_self_tests'].values()); assert all(d['sqlite_self_tests'].values())"
+        run: python -c "import json; d=json.load(open('native-results.json')); assert len(d['results']) == 3; assert all(x['events_written'] == 20000 and x['events_recovered'] == 20000 and x['recovery_complete'] for x in d['results']); assert all(d['recovery_self_tests'].values()); assert all(d['sqlite_self_tests'].values()); assert all(d['file_lock_self_tests'].values()); assert d['file_lock_self_tests']['binary_forced_termination_releases_lock']; assert d['file_lock_self_tests']['jsonl_forced_termination_releases_lock']; assert d['file_lock_self_tests']['binary_lock_timeout_bounded']; assert d['file_lock_self_tests']['jsonl_lock_timeout_bounded']; assert d['file_lock_self_tests']['write_failure_detected']; assert d['file_lock_self_tests']['partial_record_recovered']; assert d['file_lock_self_tests']['sync_failure_not_confirmed']; assert d['file_lock_self_tests']['jsonl_partial_record_recovered']; assert d['file_lock_self_tests']['jsonl_sync_failure_not_confirmed']; assert d['file_lock_self_tests']['binary_exhaustive_truncation']; assert d['file_lock_self_tests']['jsonl_exhaustive_truncation']; assert d['file_lock_self_tests']['binary_truncation_positions_tested'] == 52; assert d['file_lock_self_tests']['jsonl_truncation_positions_tested'] > 50; assert d['file_lock_self_tests']['binary_quarantine_preserved']; assert d['file_lock_self_tests']['binary_new_segment_valid']; assert d['file_lock_self_tests']['jsonl_quarantine_preserved']; assert d['file_lock_self_tests']['jsonl_new_segment_valid']; assert d['file_lock_self_tests']['binary_restart_idempotent']; assert d['file_lock_self_tests']['jsonl_restart_idempotent']; assert d['file_lock_self_tests']['binary_quarantine_collision_safe']; assert d['file_lock_self_tests']['jsonl_quarantine_collision_safe']; assert d['file_lock_self_tests']['binary_creation_failure_safe']; assert d['file_lock_self_tests']['jsonl_creation_failure_safe']"
       - uses: actions/upload-artifact@v4
         with:
           name: native-journal-results-${{ matrix.name }}

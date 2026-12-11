@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.16)
+project(diagnostics_runtime LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+  # Keep the portable beta independent of a separately installed VC runtime.
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+add_library(diagnostics_runtime SHARED src/runtime.cpp)
+target_include_directories(diagnostics_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+target_compile_definitions(diagnostics_runtime PRIVATE DIAG_BUILDING_RUNTIME)
+find_package(Threads REQUIRED)
+target_link_libraries(diagnostics_runtime PRIVATE Threads::Threads)
+if(MSVC)
+  target_compile_options(diagnostics_runtime PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(diagnostics_runtime PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(diag_inspect tools/diag_inspect.cpp)
+if(MSVC)
+  target_compile_options(diag_inspect PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(diag_inspect PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(runtime_smoke examples/runtime_smoke.c)
+target_include_directories(runtime_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+target_link_libraries(runtime_smoke PRIVATE diagnostics_runtime)
+if(UNIX)
+  set_target_properties(runtime_smoke PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+
+install(TARGETS diagnostics_runtime runtime_smoke diag_inspect
+  RUNTIME DESTINATION bin
+  LIBRARY DESTINATION bin
+  ARCHIVE DESTINATION lib)
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../include/diagnostics/diagnostics.h
+  DESTINATION include/diagnostics)
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/README_PORTABLE.md
+  DESTINATION .)
+
+set(CPACK_PACKAGE_NAME "Diagnostics-Runtime")
+set(CPACK_PACKAGE_VENDOR "Lvc4br")
+set(CPACK_PACKAGE_VERSION "0.1.0-experimental")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Local experimental Diagnostics Runtime")
+set(CPACK_GENERATOR "ZIP")
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+include(CPack)
+
+enable_testing()
+add_test(NAME runtime_smoke COMMAND runtime_smoke ${CMAKE_CURRENT_BINARY_DIR}/runtime-smoke-data)

@@ -1,0 +1,55 @@
+name: Runtime native POC
+
+on:
+  push:
+    branches: [experiment/native-journal-multiprocess]
+  pull_request:
+    branches: [main, experiment/native-journal-benchmark]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: ubuntu
+          - os: windows-latest
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S runtime -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install portable package
+        run: cmake --install build --config Release --prefix package-root
+      - name: Test installed package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "package-root/bin/runtime_smoke.exe" "$PWD/package-smoke-data"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "package-root/bin/diag_inspect.exe" "$PWD/package-smoke-data/events.bin"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test installed package (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./package-root/bin/runtime_smoke "$PWD/package-smoke-data"
+          ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
+      - name: Create ZIP package
+        run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-runtime-beta-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
