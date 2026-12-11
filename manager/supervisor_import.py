@@ -66,7 +66,8 @@ def supervisor_journal_to_dossier(
             raise SupervisorImportError("journal mixes multiple Runtime instances")
         if session_id in seen_sessions or sequence != expected_sequence:
             raise SupervisorImportError("duplicate session or non-contiguous Runtime sequence")
-        if event_id[:8] != frame_instance[:8] or event_id[8:] != struct.pack("<Q", sequence):
+        expected_identity_tail = int.from_bytes(frame_instance[8:], "little") ^ sequence
+        if event_id[:8] != frame_instance[:8] or event_id[8:] != struct.pack("<Q", expected_identity_tail):
             raise SupervisorImportError("event identity does not match Runtime sequence")
         if event_id in seen_events:
             raise SupervisorImportError("duplicate Supervisor event id")
