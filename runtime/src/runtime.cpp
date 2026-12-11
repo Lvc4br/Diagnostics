@@ -217,8 +217,11 @@ bool forward_to_supervisor(const std::wstring& pipe_name,
             record.sequence = event.sequence;
             std::copy(instance_id.begin(), instance_id.end(), std::begin(record.instance_id));
             std::memcpy(record.session_id, &session_guid, sizeof(session_guid));
-            std::copy(instance_id.begin(), instance_id.begin() + 8, std::begin(record.event_id));
-            std::memcpy(record.event_id + 8, &event.sequence, sizeof(event.sequence));
+            std::copy(instance_id.begin(), instance_id.end(), std::begin(record.event_id));
+            std::uint64_t identity_tail = 0;
+            std::memcpy(&identity_tail, instance_id.data() + 8, sizeof(identity_tail));
+            identity_tail ^= event.sequence;
+            std::memcpy(record.event_id + 8, &identity_tail, sizeof(identity_tail));
             record.timestamp_utc_ms = event.timestamp_utc_ms;
             record.event_code = event.event_code;
             record.severity = event.severity;
