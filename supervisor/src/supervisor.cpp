@@ -79,12 +79,19 @@ bool token_sid(HANDLE token, std::vector<std::uint8_t>& storage, PSID& sid) {
     return IsValidSid(sid) != FALSE;
 }
 bool same_user_client(HANDLE pipe) {
+    DWORD client_pid = 0;
+    if (!GetNamedPipeClientProcessId(pipe, &client_pid) || client_pid == 0) return false;
+    HANDLE client_process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, client_pid);
+    if (!client_process) return false;
     HANDLE process_token = nullptr, client_token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &process_token)) return false;
-    if (!ImpersonateNamedPipeClient(pipe)) { CloseHandle(process_token); return false; }
-    const BOOL opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &client_token);
-    RevertToSelf();
-    if (!opened) { CloseHandle(process_token); return false; }
+    const bool opened_tokens = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &process_token) &&
+        OpenProcessToken(client_process, TOKEN_QUERY, &client_token);
+    CloseHandle(client_process);
+    if (!opened_tokens) {
+        if (process_token) CloseHandle(process_token);
+        if (client_token) CloseHandle(client_token);
+        return false;
+    }
     std::vector<std::uint8_t> a, b;
     PSID sid_a = nullptr, sid_b = nullptr;
     const bool ok = token_sid(process_token, a, sid_a) && token_sid(client_token, b, sid_b)
