@@ -238,30 +238,41 @@ class DiagnosticsManager:
         backup = self.backups / f"{backup_id}.json"
         if stored.exists():
             raise ManagerError("package id already exists")
-        self._write_durable(stored, raw)
-        self._write_durable(backup, raw)
-        stored_hash, backup_hash = _sha256(stored), _sha256(backup)
-        if not hmac.compare_digest(package_hash, stored_hash) or not hmac.compare_digest(package_hash, backup_hash):
-            raise ManagerError("stored package or backup hash mismatch")
-        with closing(sqlite3.connect(self.db_path)) as db:
-            db.execute("""INSERT INTO packages
-                (package_id, schema_version, package_sha256, package_bytes, backup_id,
-                 backup_sha256, received_utc, validation_state, backup_state, project_id, device_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDATED', 'BACKUP_VERIFIED', ?, ?)""",
-                (package_id, SCHEMA_VERSION, package_hash, size, backup_id, backup_hash,
-                 int(time.time()), project_id, dossier["device_id"]))
-            received_utc = int(time.time())
-            occurrence_rows = []
-            for event in dossier["events"]:
-                occurrence_rows.append((
-                    str(uuid.uuid4()), project_id, dossier["device_id"], package_id,
-                    event["event_id"], event["event_code"], event["severity"],
-                    PRIORITY_BY_SEVERITY[event["severity"]], event["timestamp_utc"],
-                    event["protection_state"], "NEW", received_utc,
-                ))
-            db.executemany("""INSERT INTO occurrences VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", occurrence_rows)
-            db.commit()
+        stored_created = False
+        backup_created = False
+        try:
+            self._write_durable(stored, raw)
+            stored_created = True
+            self._write_durable(backup, raw)
+            backup_created = True
+            stored_hash, backup_hash = _sha256(stored), _sha256(backup)
+            if not hmac.compare_digest(package_hash, stored_hash) or not hmac.compare_digest(package_hash, backup_hash):
+                raise ManagerError("stored package or backup hash mismatch")
+            with closing(sqlite3.connect(self.db_path)) as db:
+                db.execute("""INSERT INTO packages
+                    (package_id, schema_version, package_sha256, package_bytes, backup_id,
+                     backup_sha256, received_utc, validation_state, backup_state, project_id, device_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDATED', 'BACKUP_VERIFIED', ?, ?)""",
+                    (package_id, SCHEMA_VERSION, package_hash, size, backup_id, backup_hash,
+                     int(time.time()), project_id, dossier["device_id"]))
+                received_utc = int(time.time())
+                occurrence_rows = []
+                for event in dossier["events"]:
+                    occurrence_rows.append((
+                        str(uuid.uuid4()), project_id, dossier["device_id"], package_id,
+                        event["event_id"], event["event_code"], event["severity"],
+                        PRIORITY_BY_SEVERITY[event["severity"]], event["timestamp_utc"],
+                        event["protection_state"], "NEW", received_utc,
+                    ))
+                db.executemany("""INSERT INTO occurrences VALUES
+                    (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", occurrence_rows)
+                db.commit()
+        except Exception:
+            if stored_created:
+                stored.unlink(missing_ok=True)
+            if backup_created:
+                backup.unlink(missing_ok=True)
+            raise
         return {"package_id": package_id, "package_sha256": package_hash,
                 "backup_id": backup_id, "backup_sha256": backup_hash,
                 "validation_state": "VALIDATED", "backup_state": "BACKUP_VERIFIED"}
