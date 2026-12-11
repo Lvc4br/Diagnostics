@@ -121,3 +121,33 @@ Ainda não existe fluxo integrado Runtime → Supervisor → Manager. A etapa se
 
 **PR de implementação:** [Diagnostics #6](https://github.com/Lvc4br/Diagnostics/pull/6) — Draft, sem merge.  
 **PR do piloto CIO:** [ponte #17](https://github.com/Lvc4br/ponte/pull/17) — Draft, sem merge.
+
+## 9. Addendum — Runtime/Supervisor bridge and Manager journal import
+
+**Updated:** 11/12/2026, later CI runs.
+
+### Runtime → Supervisor
+- Added the additive C ABI function `diag_supervisor_configure`; the caller supplies a local Diagnostics Named Pipe before emitting events.
+- Runtime persists the event locally first. Its worker then attempts a bounded Named Pipe exchange; the host caller does not perform IPC.
+- One short-lived session is used per event in this MVP. GUIDs identify Runtime instance, session and event. A valid ACK is required before `diag_status.supervisor_state` becomes NORMAL; connection/ACK failure marks it DEGRADED.
+- `diag_flush` continues to mean Runtime-local persistence only, not Supervisor ACK.
+- Added `supervisor/tests/runtime_supervisor_smoke.cpp`, which launches the real Supervisor, configures the Runtime, emits an event, waits for ACK, shuts down and verifies the independent 104-byte Supervisor frame.
+- CI run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142) passed Windows x64 and Ubuntu x64. Both completed Configure, Build, CTest, package install, installed smoke test, external CMake consumer, ZIP and artifact upload. The Windows Test step passed with the end-to-end target registered.
+- The next CI run for the Manager importer [48847050368](https://github.com/Lvc4br/Diagnostics/actions/runs/48847050368) had Ubuntu success; Windows was still running at report update.
+
+Limitations: one session per event is inefficient; no durable replay of unacknowledged prior events after process restart, no cryptographic session secret/MAC, no persistent anti-replay/deduplication, no journal reconciliation, and no Manager network transport. CRC32 is not cryptographic authentication. Windows 7/x86 and EGT hardware are not validated by this x64 test.
+
+### Supervisor → Manager offline ingestion
+- Added `manager/supervisor_import.py` and `DiagnosticsManager.ingest_supervisor_journal(...)`.
+- The importer parses exact 104-byte v1 EVENT frames and validates frame headers, CRC32, Runtime-instance consistency, unique session/event IDs, sequence, timestamps and allowlisted fields.
+- The caller must provide the configured anonymous installation UUID; the importer does not infer identity from hardware or machine/account data.
+- It sets protection state to UNKNOWN because the Supervisor wire frame does not carry a complete end-to-end protection snapshot.
+- Successful import enters the existing Manager validation, SQLite metadata, separate backup and SHA-256 verification path. The source journal is never deleted.
+- Added tests for successful import, truncated/corrupted frames, duplicate sessions, mixed Runtime instances, disallowed codes and Manager backup creation.
+- This is offline file ingestion, not live network delivery. It does not prove cryptographic authenticity of the Supervisor journal.
+
+### CIO pilot closure
+- CIO build workflow [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) passed all steps: DLL inside PyInstaller bundle, packaged executable headless self-test, Inspector validation and artifact publication.
+- Automated CIO tests [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) passed all six OS/Python combinations.
+- Published artifact ID: `16557071386`, name `CIO-Windows-Python313`, ZIP size 110,870,353 bytes. Downloaded and inspected ZIP contains `CIO.exe` (111,615,619 bytes), SHA-256 `a59c650e67193fd2abbd9eb553e4612ed480f61b52671bbbf6f2cd7ca9e4b60b`. The CI smoke validated the embedded DLL and two lifecycle events using the Inspector.
+- This closes the packaged CI smoke test, not a manual interactive test on an EGT workstation. The executable remains larger than the historical 100 MB goal; the base CIO already exceeds that target.
