@@ -107,7 +107,7 @@ Workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947
 
 1. Implementar replay durável dos eventos locais não confirmados ao Supervisor após reconexão/reinício, com ACK persistente, deduplicação e reconciliação sem perda.
 2. Substituir a autenticação IPC provisória por segredo de sessão, MAC e proteção anti-replay; revisar ACLs e ciclo de vida de chaves.
-3. Criar transporte autenticado e criptografado Manager ← Supervisor/arquivo, com validação de assinatura/manifesto e sem abrir listener até fechar o modelo de identidade.
+3. Implementar primeiro a autenticação IPC v3 entre Runtime e Supervisor com handoff seguro de segredo, HMAC-SHA-256, desafio/resposta e anti-replay; seguir o [projeto de autenticação](SUPERVISOR_IPC_AUTH_DESIGN.md). Depois, criar transporte Manager ← Supervisor/arquivo.
 4. Desenvolver a interface administrativa do Manager com projetos como repositórios, áreas Normal/Backup/Recorrentes, dispositivos, filtros e fila de prioridade.
 5. Acrescentar trilha de auditoria das mudanças de estado, política de retenção e teste real de restauração; validar autorização de exclusão ponta a ponta.
 6. Completar dossiês diários e de emergência, incluindo contexto permitido antes/durante/depois, sem conteúdo de engenharia ou dados pessoais.
