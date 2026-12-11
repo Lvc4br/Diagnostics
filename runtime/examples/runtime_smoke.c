@@ -25,7 +25,13 @@ int main(int argc, char** argv) {
         diag_shutdown(&handle, 5000);
         return 11;
     }
-    event.event_code = 1;
+    event.event_code = 8;
+    if (diag_emit_event(handle, &event, &id) != DIAG_E_INVALID_ARGUMENT) {
+        fprintf(stderr, "unknown event code was not rejected\\n");
+        diag_shutdown(&handle, 5000);
+        return 19;
+    }
+    event.event_code = DIAG_EVENT_APP_START;
     rc = diag_emit_event(handle, &event, &id);
     if (rc != DIAG_S_ACCEPTED) { fprintf(stderr, "emit failed: %d\n", (int)rc); diag_shutdown(&handle, 5000); return 4; }
     rc = diag_flush(handle, 5000);
