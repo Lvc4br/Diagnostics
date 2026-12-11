@@ -157,14 +157,16 @@ bool load_journal_state(const fs::path& path, JournalState& state) {
     return input.eof();
 }
 bool run_session(HANDLE pipe, HANDLE journal, JournalState& state) {
-    if (!same_user_client(pipe)) return false;
+    if (!same_user_client(pipe)) { std::wcerr << L"reject: client SID check\\n"; return false; }
     Frame hello{};
-    if (!read_exact(pipe, &hello, sizeof(hello)) || !valid_frame(hello, kHello) ||
-        !nonzero(hello.instance_id, sizeof(hello.instance_id)) ||
-        !nonzero(hello.session_id, sizeof(hello.session_id))) return false;
+    if (!read_exact(pipe, &hello, sizeof(hello))) { std::wcerr << L"reject: HELLO read\\n"; return false; }
+    if (!valid_frame(hello, kHello)) { std::wcerr << L"reject: HELLO frame/version/CRC\\n"; return false; }
+    if (!nonzero(hello.instance_id, sizeof(hello.instance_id)) ||
+        !nonzero(hello.session_id, sizeof(hello.session_id))) { std::wcerr << L"reject: HELLO identity\\n"; return false; }
     if (state.has_instance &&
-        !std::equal(std::begin(hello.instance_id), std::end(hello.instance_id), state.instance_id.begin()))
-        return false;
+        !std::equal(std::begin(hello.instance_id), std::end(hello.instance_id), state.instance_id.begin())) {
+        std::wcerr << L"reject: Runtime identity mismatch\\n"; return false;
+    }
     if (!state.has_instance) {
         std::copy(std::begin(hello.instance_id), std::end(hello.instance_id), state.instance_id.begin());
         state.has_instance = true;
@@ -176,25 +178,29 @@ bool run_session(HANDLE pipe, HANDLE journal, JournalState& state) {
     std::copy(std::begin(hello.instance_id), std::end(hello.instance_id), std::begin(response.instance_id));
     std::copy(std::begin(hello.session_id), std::end(hello.session_id), std::begin(response.session_id));
     response.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&response), offsetof(Frame, checksum));
-    if (!write_exact(pipe, &response, sizeof(response))) return false;
+    if (!write_exact(pipe, &response, sizeof(response))) { std::wcerr << L"reject: HELLO_ACK write\\n"; return false; }
 
     for (;;) {
         Frame event{};
         if (!read_exact(pipe, &event, sizeof(event))) return true; // client disconnected
-        if (!valid_frame(event, kEvent) ||
-            !std::equal(std::begin(event.instance_id), std::end(event.instance_id), std::begin(hello.instance_id)) ||
-            !std::equal(std::begin(event.session_id), std::end(event.session_id), std::begin(hello.session_id)) ||
-            !nonzero(event.event_id, sizeof(event.event_id)) || !valid_event_identity(event) ||
-            event.event_code < 1 || event.event_code > 7 || event.severity < 1 || event.severity > 4 ||
-            event.operation_code > 9999) return false;
+        if (!valid_frame(event, kEvent)) { std::wcerr << L"reject: EVENT frame/version/CRC\\n"; return false; }
+        if (!std::equal(std::begin(event.instance_id), std::end(event.instance_id), std::begin(hello.instance_id)) ||
+            !std::equal(std::begin(event.session_id), std::end(event.session_id), std::begin(hello.session_id))) {
+            std::wcerr << L"reject: EVENT session identity\\n"; return false;
+        }
+        if (!nonzero(event.event_id, sizeof(event.event_id)) || !valid_event_identity(event)) {
+            std::wcerr << L"reject: EVENT stable ID\\n"; return false;
+        }
+        if (event.event_code < 1 || event.event_code > 7 || event.severity < 1 || event.severity > 4 ||
+            event.operation_code > 9999) { std::wcerr << L"reject: EVENT allowlist\\n"; return false; }
 
         if (event.sequence == state.high_water && state.high_water != 0) {
             if (!same_event_payload(event, state.last_event)) return false;
         } else {
-            if (state.high_water == UINT64_MAX || event.sequence != state.high_water + 1) return false;
+            if (state.high_water == UINT64_MAX || event.sequence != state.high_water + 1) { std::wcerr << L"reject: EVENT sequence\\n"; return false; }
             DWORD written = 0;
             if (!WriteFile(journal, &event, sizeof(event), &written, nullptr) || written != sizeof(event) ||
-                !FlushFileBuffers(journal)) return false;
+                !FlushFileBuffers(journal)) { std::wcerr << L"reject: journal write/flush\\n"; return false; }
             state.high_water = event.sequence;
             state.last_event = event;
         }
@@ -205,7 +211,7 @@ bool run_session(HANDLE pipe, HANDLE journal, JournalState& state) {
         std::copy(std::begin(event.instance_id), std::end(event.instance_id), std::begin(ack.instance_id));
         std::copy(std::begin(event.session_id), std::end(event.session_id), std::begin(ack.session_id));
         ack.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&ack), offsetof(Frame, checksum));
-        if (!write_exact(pipe, &ack, sizeof(ack))) return false;
+        if (!write_exact(pipe, &ack, sizeof(ack))) { std::wcerr << L"reject: ACK write\\n"; return false; }
     }
 }
 }
