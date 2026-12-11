@@ -16,7 +16,7 @@
 namespace fs = std::filesystem;
 namespace {
 constexpr std::uint32_t kMagic = 0x47535044u;
-constexpr std::uint16_t kVersion = 1;
+constexpr std::uint16_t kVersion = 2;
 constexpr std::uint16_t kHello = 1, kHelloAck = 2, kEvent = 3, kAck = 4;
 #pragma pack(push, 1)
 struct Frame {
