@@ -109,7 +109,7 @@ class ManagerCoreTests(unittest.TestCase):
             second["events"][0]["event_id"] = first["events"][0]["event_id"]
             source2 = Path(temp) / "second.json"
             source2.write_text(json.dumps(second), encoding="utf-8")
-            with self.assertRaises(Exception):
+            with self.assertRaises(ManagerError):
                 manager.ingest(source2)
             self.assertFalse((Path(temp) / "manager" / "incoming" / "pkg_test_0002.json").exists())
             backup_files = list((Path(temp) / "manager" / "backups").glob("*.json"))
