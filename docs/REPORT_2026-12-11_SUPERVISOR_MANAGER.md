@@ -10,9 +10,9 @@
 
 O projeto avançou além do Runtime. Foram adicionados dois componentes separados no repositório Diagnostics: um protótipo nativo de Supervisor para Windows e um núcleo offline do Manager. O objetivo desta etapa foi transformar a arquitetura documentada em componentes executáveis e testáveis, sem declarar o produto pronto para produção.
 
-**Resultado validado:** o Supervisor compila e passa pelo smoke test de Named Pipe no runner Windows x64; o pacote Runtime continua passando build, instalação, consumidor CMake e empacotamento; o núcleo Manager passa nos testes em Windows e Ubuntu com Python 3.11, 3.12 e 3.13.
+**Estado validado:** o pacote Windows Runtime + Supervisor foi inspecionado no CI [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708); a integração Runtime → Supervisor v1 passou no E2E Windows x64. O protocolo v2 com identidade persistente, high-water mark e replay foi implementado, mas seu teste de reinicialização ainda está sendo depurado no CI Windows. O Manager v2 importer passou em 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 no run [48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
 
-O CIO foi corrigido em duas etapas: o arquivo de build agora preserva caminhos com espaços ao chamar o PyInstaller, e a validação do arquivo usa busca literal pela DLL. O novo CI já confirmou que a DLL está dentro do bundle e que os testes do CIO passam. A execução headless do executável empacotado ainda não foi aprovada. O primeiro teste do pacote falhou depois de confirmar a DLL dentro do bundle; a captura do código de saída foi corrigida com Start-Process e o tempo de flush do smoke foi ampliado para 5 segundos, ainda com limite. A execução 48844787656 foi cancelada antes de chegar ao smoke após nova alteração; o novo workflow [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e os testes [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) estavam na fila. Não declarar o piloto empacotado concluído até o Inspector validar os dois eventos.
+O piloto CIO está fechado no CI: o executável empacotado contém a DLL, executou em modo headless e o Inspector confirmou exatamente os eventos de início e encerramento nos workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965). Teste interativo em estação EGT e medições de recursos ainda estão pendentes.
 
 ## 2. Supervisor — implementação realizada
 
@@ -36,7 +36,9 @@ Comportamento implementado:
 
 Workflow [Runtime native POC — run 48845303480](https://github.com/Lvc4br/Diagnostics/actions/runs/48845303480): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
 
-Limites: Runtime ainda não abre conexão com Supervisor. O cliente de smoke simula a futura ponte. A autenticação atual verifica SID do mesmo usuário; ainda não existe handshake criptográfico com segredo fresco por sessão. Não há replay/deduplicação após reinício, quotas, reconciliação entre journals, recuperação de corrupção, testes de queda de energia ou medição de impacto em hardware EGT. CRC32 detecta corrupção acidental, não adulteração maliciosa.
+A ponte Runtime → Supervisor está implementada. O Runtime mantém identidade aleatória estável em `runtime-instance.bin`, usa a sequência persistente do journal e consulta no HELLO_ACK o high-water mark reconstruído pelo Supervisor. O worker reenvia registros pendentes em sequência, um por vez, sem carregar o histórico inteiro em memória. O protocolo v2 e o novo E2E de reinicialização ainda não passaram no CI Windows; a instrumentação de diagnóstico foi adicionada após falhas de CTest. A versão anterior da ponte passou no E2E Windows x64 no run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142).
+
+Limites: autenticação atual verifica SID do mesmo usuário; ainda não existe segredo criptográfico/MAC por sessão. Deduplicação persistente verifica a última sequência comprometida; não existe índice histórico geral. CRC32 detecta corrupção acidental, não adulteração maliciosa. Quotas, reconciliação completa, recuperação de cauda corrompida, testes de queda de energia e medições em hardware EGT continuam pendentes.
 
 ## 3. Manager — núcleo offline implementado
 
@@ -74,7 +76,7 @@ Correções feitas:
 - verificação da DLL usa busca literal por `diagnostics_runtime.dll`, evitando erro de escape na expressão regular;
 - etapa de smoke usa `Start-Process -Wait -PassThru` para capturar o código de saída do executável GUI.
 
-Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559) comprovou que o build gera o CIO.exe e que a DLL aparece no bundle PyInstaller. Os testes automatizados desse commit passaram. A execução headless do CIO.exe falhou no primeiro teste; a etapa foi ajustada para capturar o exit code com Start-Process e o shutdown do smoke recebeu timeout limitado de 5 segundos para permitir persistência em storage compartilhado. O workflow [48844787656](https://github.com/Lvc4br/ponte/actions/runs/48844787656) foi cancelado antes da verificação final por uma atualização subsequente; a nova execução [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e os testes [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) foram enfileirados. Portanto, a integração dentro do executável ainda não está fechada.
+Workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) passaram. A DLL foi confirmada dentro do bundle PyInstaller; o CIO.exe empacotado foi executado em modo headless; o Inspector validou exatamente dois eventos (início e encerramento); os testes automatizados passaram em seis combinações Windows/Ubuntu × Python 3.11/3.12/3.13. O artefato foi publicado. Permanecem pendentes teste interativo em estação EGT e medições de CPU, RAM e latência.
 
 ## 5. Estrutura atual no repositório Diagnostics
 
@@ -82,8 +84,8 @@ Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559)
 |---|---|
 | Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
 | Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
-| Ponte Runtime → Supervisor | Protocolo v1 E2E aprovado; replay v2 implementado, CI Windows E2E pendente |
-| Manager core offline | Projetos/dispositivos, fila e CLI; 6/6 CI aprovadas. Importador Supervisor v2 aguardando nova matriz |
+| Ponte Runtime → Supervisor | Protocolo v1 E2E aprovado; replay v2 implementado, novo E2E Windows em depuração CI |
+| Manager core offline | Projetos/dispositivos, fila, CLI e importador Supervisor v2; 6/6 CI aprovadas no run 48852929794 |
 | Manager remoto/TLS | Pendente |
 | UI administrativa do Manager | Pendente |
 | Dossiê diário/emergência completo | Parcial/documentado; integração pendente |
