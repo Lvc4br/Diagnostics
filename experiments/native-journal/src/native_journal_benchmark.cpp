@@ -417,9 +417,9 @@ int main(int argc, char** argv) {
         << ",\"recovery_self_tests\":{\"binary_truncated_tail\":" << (truncation_ok ? "true" : "false")
         << ",\"binary_crc_corruption\":" << (crc_ok ? "true" : "false")
         << ",\"jsonl_incomplete_tail\":" << (jsonl_tail_ok ? "true" : "false")
-        << ",\"sqlite_integrity_check\":" << (sqlite_integrity_ok ? "true" : "false")
-        << ",\"sqlite_corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
-        << ",\"sqlite_uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
+        << "},\"sqlite_self_tests\":{\"integrity_check\":" << (sqlite_integrity_ok ? "true" : "false")
+        << ",\"corruption_detected\":" << (sqlite_corruption_detected ? "true" : "false")
+        << ",\"uncommitted_transaction_rollback\":" << (sqlite_rollback_ok ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
