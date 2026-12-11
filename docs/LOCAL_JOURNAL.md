@@ -98,3 +98,8 @@ Não usar resultados simulados como medições. Registrar versão do compilador,
 ## 8. Decisão pendente
 
 A direção binária append-only é uma recomendação para protótipo, não uma escolha final. A decisão depende de prova de conceito real e comparação com SQLite e JSONL. O formato final deve ser versionado, documentado e ter testes de compatibilidade e recuperação antes de armazenar dados operacionais reais.
+
+
+## Resultado inicial
+
+A primeira comparação Python foi executada em GitHub Actions Linux e Windows com 10.000 eventos e lote 100. Os três formatos recuperaram todos os eventos. SQLite teve menor tamanho final no protótipo (29,08 bytes/evento), binário ficou próximo em throughput e JSONL foi maior/lento. Esses números não representam Runtime nativo e não determinam a escolha. Ver [relatório completo](REPORT_2026-12-11_JOURNAL_POC.md).
