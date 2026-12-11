@@ -100,7 +100,7 @@ O Runtime possui agora a API experimental `diag_supervisor_configure`. O integra
 
 O teste de integração inicial e a composição do pacote Windows Runtime + Supervisor passaram no CI run [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708). O protocolo v2 agora inclui identidade estável, sequência persistente, high-water mark e replay após reinício. A nova validação do teste de reinicialização/replay ainda está em execução; não considerar o replay validado até passar. O pacote prerelease antigo `runtime-v0.1.0-experimental-ci2` não contém o Supervisor nem a nova API; não o usar como se fosse o pacote integrado.
 
-O Supervisor continua Windows-only e experimental. A conexão usa sessões curtas por evento, sem replay durável, segredo criptográfico/MAC, anti-replay persistente ou reconciliação de journal. O pacote Linux continua Runtime-only.
+O Supervisor continua Windows-only e experimental. A conexão usa sessões curtas por evento, com replay ordenado v2 em validação CI, mas ainda sem segredo criptográfico/MAC, anti-replay criptográfico ou índice geral de deduplicação histórica. O pacote Linux continua Runtime-only.
 
 
 ### Pacote Windows Runtime + Supervisor inspecionado — 11/12/2026
