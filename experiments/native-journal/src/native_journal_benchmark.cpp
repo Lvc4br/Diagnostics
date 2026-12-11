@@ -157,6 +157,25 @@ static std::string json_event(const Event& e) {
         ",\"result_code\":" + std::to_string(e.result_code) +
         ",\"duration_ms\":" + std::to_string(e.duration_ms) + "}\n";
 }
+static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& damaged) {
+    std::ifstream in(path, std::ios::binary);
+    recovered = 0; damaged = false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (in.eof()) { damaged = true; break; } // final record must end with newline
+        const std::string key = "\\"sequence\\":";
+        const auto pos = line.find(key);
+        if (pos == std::string::npos) { damaged = true; break; }
+        const auto begin = pos + key.size();
+        const auto end = line.find(',', begin);
+        if (end == std::string::npos || std::stoull(line.substr(begin, end - begin)) != recovered + 1) {
+            damaged = true; break;
+        }
+        ++recovered;
+    }
+    return !in.bad();
+}
+
 static bool run_file_backend(const fs::path& path, std::uint64_t count, std::uint64_t batch,
         bool binary, double& seconds, std::vector<double>& append_us,
         std::vector<double>& durable_us, std::uint64_t& recovered, bool& damaged) {
@@ -258,6 +277,38 @@ static bool run_sqlite(const fs::path& path, std::uint64_t count, std::uint64_t 
     sqlite3_close(db);
     return true;
 }
+
+static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
+                                    bool& truncation_ok, bool& crc_ok, bool& jsonl_tail_ok) {
+    std::uint64_t recovered = 0; bool damaged = false;
+    const fs::path truncated = root / "events-truncated.bin";
+    fs::copy_file(root / "events.bin", truncated, fs::copy_options::overwrite_existing);
+    { std::ofstream out(truncated, std::ios::binary | std::ios::app); out.put('X'); }
+    recover_binary(truncated, recovered, damaged);
+    truncation_ok = damaged && recovered == count;
+
+    const fs::path corrupted = root / "events-corrupted.bin";
+    fs::copy_file(root / "events.bin", corrupted, fs::copy_options::overwrite_existing);
+    {
+        std::fstream file(corrupted, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekg(20);
+        char byte = 0; file.read(&byte, 1);
+        if (!file) return false;
+        byte ^= 0x01;
+        file.seekp(20); file.write(&byte, 1); file.flush();
+        if (!file) return false;
+    }
+    recover_binary(corrupted, recovered, damaged);
+    crc_ok = damaged && recovered < count;
+
+    const fs::path tail = root / "events-jsonl-tail.jsonl";
+    fs::copy_file(root / "events.jsonl", tail, fs::copy_options::overwrite_existing);
+    { std::ofstream out(tail, std::ios::binary | std::ios::app); out << "{\\"sequence\\":" << (count + 1) << ",\\"partial\\":"; }
+    recover_jsonl(tail, recovered, damaged);
+    jsonl_tail_ok = damaged && recovered == count;
+    return truncation_ok && crc_ok && jsonl_tail_ok;
+}
+
 int main(int argc, char** argv) {
     std::uint64_t count = 20000, batch = 100;
     fs::path output = "native-results.json";
@@ -290,6 +341,9 @@ int main(int argc, char** argv) {
         rows.push_back(result_json("sqlite_wal_full", count, recovered, bytes,
             seconds, append_us, durable_us, false));
     }
+    bool truncation_ok = false, crc_ok = false, jsonl_tail_ok = false;
+    if (!run_recovery_self_tests(root, count, truncation_ok, crc_ok, jsonl_tail_ok)) return 6;
+
     std::ofstream out(output);
     if (!out) return 5;
     out << "{\"classification\":\"experimental_native_C++_journal_comparison_not_Runtime\","
