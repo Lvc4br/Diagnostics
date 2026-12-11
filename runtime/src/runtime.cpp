@@ -1,0 +1,254 @@
+#include "diagnostics/diagnostics.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <string>
+#include <thread>
+
+#if defined(_WIN32)
+  #define WIN32_LEAN_AND_MEAN
+  #include <windows.h>
+#else
+  #include <fcntl.h>
+  #include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+namespace {
+constexpr std::size_t kQueueLimit = 1024;
+constexpr std::uint32_t kFrameMagic = UINT32_C(0x47445445);
+constexpr std::uint16_t kFrameVersion = 1;
+#pragma pack(push, 1)
+struct DiskEvent {
+    std::uint32_t magic;
+    std::uint16_t version;
+    std::uint16_t size;
+    std::uint64_t sequence;
+    std::uint32_t event_code;
+    std::uint32_t severity;
+    std::uint32_t operation_code;
+    std::int32_t result_code;
+    std::uint32_t flags;
+    std::uint64_t duration_ms;
+    std::uint8_t correlation_id[DIAG_CORRELATION_ID_SIZE];
+    std::uint32_t checksum;
+};
+#pragma pack(pop)
+std::uint32_t crc32(const std::uint8_t* data, std::size_t size) {
+    std::uint32_t crc = UINT32_C(0xffffffff);
+    for (std::size_t i = 0; i < size; ++i) {
+        crc ^= data[i];
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (UINT32_C(0xedb88320) & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+bool valid_identifier(const char* p, std::uint32_t n) {
+    if (!p || n == 0 || n > 64) return false;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const unsigned char c = static_cast<unsigned char>(p[i]);
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return false;
+    }
+    return true;
+}
+bool sync_file(const fs::path& path) {
+#if defined(_WIN32)
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const BOOL ok = FlushFileBuffers(h);
+    CloseHandle(h);
+    return ok != FALSE;
+#else
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd < 0) return false;
+    const int rc = ::fdatasync(fd);
+    ::close(fd);
+    return rc == 0;
+#endif
+}
+bool validate_event(const diag_event* e) {
+    if (!e || e->struct_size < sizeof(diag_event) || e->event_code == 0 ||
+        e->event_code > 9999 || e->severity < DIAG_SEVERITY_INFO ||
+        e->severity > DIAG_SEVERITY_FATAL || (e->flags & ~DIAG_EVENT_FLAG_HAS_CORRELATION))
+        return false;
+    if (!(e->flags & DIAG_EVENT_FLAG_HAS_CORRELATION))
+        for (std::uint8_t b : e->correlation_id) if (b != 0) return false;
+    return true;
+}
+}
+struct diag_runtime {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<DiskEvent> queue;
+    fs::path journal;
+    std::thread worker;
+    std::uint64_t accepted = 0, persisted = 0;
+    std::uint32_t state = DIAG_STATE_NORMAL;
+    std::int32_t last_error = DIAG_OK;
+    bool stopping = false, worker_done = false, storage_failed = false;
+};
+namespace {
+void worker_main(diag_runtime* r) {
+    for (;;) {
+        DiskEvent event{};
+        {
+            std::unique_lock<std::mutex> lock(r->mutex);
+            r->cv.wait(lock, [&] { return !r->queue.empty() || r->stopping; });
+            if (r->queue.empty() && r->stopping) break;
+            event = r->queue.front();
+        }
+        event.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&event),
+                               offsetof(DiskEvent, checksum));
+        bool ok = false;
+        {
+            std::ofstream out(r->journal, std::ios::binary | std::ios::app);
+            if (out) {
+                out.write(reinterpret_cast<const char*>(&event), sizeof(event));
+                out.flush();
+                ok = static_cast<bool>(out);
+            }
+        }
+        if (ok) ok = sync_file(r->journal);
+        {
+            std::lock_guard<std::mutex> lock(r->mutex);
+            if (!ok) {
+                r->storage_failed = true;
+                r->state = DIAG_STATE_CRITICAL;
+                r->last_error = DIAG_E_STORAGE_UNAVAILABLE;
+                r->worker_done = true;
+                r->cv.notify_all();
+                return;
+            }
+            r->queue.pop_front();
+            r->persisted = event.sequence;
+            r->cv.notify_all();
+        }
+    }
+    std::lock_guard<std::mutex> lock(r->mutex);
+    r->worker_done = true;
+    r->cv.notify_all();
+}
+}
+extern "C" {
+diag_result DIAG_CALL diag_get_abi_version(std::uint32_t* version) {
+    if (!version) return DIAG_E_INVALID_ARGUMENT;
+    *version = DIAG_ABI_VERSION_V1;
+    return DIAG_OK;
+}
+diag_result DIAG_CALL diag_initialize(const diag_config* config, diag_handle* out_handle) {
+    if (!config || !out_handle) return DIAG_E_INVALID_ARGUMENT;
+    *out_handle = nullptr;
+    if (config->struct_size < sizeof(diag_config) || config->abi_version != DIAG_ABI_VERSION_V1 ||
+        config->flags != 0 || config->reserved0 != 0 || config->reserved1 != 0 ||
+        !valid_identifier(config->application_id, config->application_id_size) ||
+        !config->storage_directory || config->storage_directory_size == 0 ||
+        config->storage_directory_size > 32760) return DIAG_E_INVALID_ARGUMENT;
+    try {
+        const std::string dir_text(config->storage_directory, config->storage_directory_size);
+        const fs::path directory = fs::u8path(dir_text);
+        std::error_code ec;
+        fs::create_directories(directory, ec);
+        if (ec || !fs::is_directory(directory, ec) || ec) return DIAG_E_STORAGE_UNAVAILABLE;
+        auto runtime = std::unique_ptr<diag_runtime>(new diag_runtime());
+        runtime->journal = directory / "events.bin";
+        if (fs::exists(runtime->journal, ec) && !ec) {
+            const auto bytes = fs::file_size(runtime->journal, ec);
+            if (ec || bytes % sizeof(DiskEvent) != 0) return DIAG_E_STORAGE_UNAVAILABLE;
+            std::ifstream in(runtime->journal, std::ios::binary);
+            DiskEvent record{};
+            std::uint64_t expected = 1;
+            while (in.read(reinterpret_cast<char*>(&record), sizeof(record))) {
+                const auto checksum = crc32(reinterpret_cast<const std::uint8_t*>(&record),
+                                            offsetof(DiskEvent, checksum));
+                if (record.magic != kFrameMagic || record.version != kFrameVersion ||
+                    record.size != sizeof(DiskEvent) || record.sequence != expected ||
+                    record.checksum != checksum) return DIAG_E_STORAGE_UNAVAILABLE;
+                runtime->persisted = record.sequence;
+                ++expected;
+            }
+            if (!in.eof()) return DIAG_E_STORAGE_UNAVAILABLE;
+            runtime->accepted = runtime->persisted;
+        } else if (ec) return DIAG_E_STORAGE_UNAVAILABLE;
+        runtime->worker = std::thread(worker_main, runtime.get());
+        *out_handle = runtime.release();
+        return DIAG_OK;
+    } catch (...) { return DIAG_E_INTERNAL; }
+}
+diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* event,
+                                      std::uint64_t* out_event_id) {
+    if (!handle || !out_event_id || !validate_event(event)) return DIAG_E_INVALID_ARGUMENT;
+    try {
+        std::lock_guard<std::mutex> lock(handle->mutex);
+        if (handle->stopping) return DIAG_S_ALREADY_STOPPING;
+        if (handle->storage_failed) return DIAG_E_STORAGE_UNAVAILABLE;
+        if (handle->queue.size() >= kQueueLimit) return DIAG_E_QUEUE_FULL;
+        DiskEvent record{};
+        record.magic = kFrameMagic; record.version = kFrameVersion;
+        record.size = static_cast<std::uint16_t>(sizeof(DiskEvent));
+        record.sequence = ++handle->accepted;
+        record.event_code = event->event_code; record.severity = event->severity;
+        record.operation_code = event->operation_code; record.result_code = event->result_code;
+        record.flags = event->flags; record.duration_ms = event->duration_ms;
+        std::memcpy(record.correlation_id, event->correlation_id, DIAG_CORRELATION_ID_SIZE);
+        handle->queue.push_back(record);
+        *out_event_id = record.sequence;
+        handle->cv.notify_one();
+        return DIAG_S_ACCEPTED;
+    } catch (...) { return DIAG_E_INTERNAL; }
+}
+diag_result DIAG_CALL diag_flush(diag_handle handle, std::uint32_t timeout_ms) {
+    if (!handle) return DIAG_E_INVALID_ARGUMENT;
+    try {
+        std::unique_lock<std::mutex> lock(handle->mutex);
+        const auto target = handle->accepted;
+        const bool done = handle->cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] {
+            return handle->persisted >= target || handle->storage_failed || handle->worker_done;
+        });
+        if (!done) return DIAG_E_TIMEOUT;
+        return handle->persisted >= target ? DIAG_OK : DIAG_E_STORAGE_UNAVAILABLE;
+    } catch (...) { return DIAG_E_INTERNAL; }
+}
+diag_result DIAG_CALL diag_get_status(diag_handle handle, diag_status* out_status) {
+    if (!handle || !out_status || out_status->struct_size < sizeof(diag_status))
+        return DIAG_E_INVALID_ARGUMENT;
+    try {
+        std::lock_guard<std::mutex> lock(handle->mutex);
+        diag_status value{};
+        value.struct_size = sizeof(diag_status);
+        value.runtime_state = handle->state;
+        value.supervisor_state = DIAG_STATE_UNKNOWN;
+        value.accepted_events = handle->accepted;
+        value.pending_events = handle->accepted - handle->persisted;
+        value.persisted_events = handle->persisted;
+        value.last_error = handle->last_error;
+        *out_status = value;
+        return DIAG_OK;
+    } catch (...) { return DIAG_E_INTERNAL; }
+}
+diag_result DIAG_CALL diag_shutdown(diag_handle* handle, std::uint32_t timeout_ms) {
+    if (!handle || !*handle) return DIAG_E_INVALID_ARGUMENT;
+    diag_runtime* r = *handle;
+    {
+        std::lock_guard<std::mutex> lock(r->mutex);
+        r->stopping = true;
+        r->cv.notify_all();
+    }
+    const diag_result flushed = diag_flush(r, timeout_ms);
+    if (flushed != DIAG_OK) return flushed;
+    if (r->worker.joinable()) r->worker.join();
+    delete r;
+    *handle = nullptr;
+    return DIAG_OK;
+}
+}
