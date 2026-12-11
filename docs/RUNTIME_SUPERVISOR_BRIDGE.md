@@ -1,6 +1,6 @@
 # Runtime → Supervisor bridge — experimental contract
 
-**Status:** durable replay implementation in progress; latest Windows x64 CI pending. Not production-ready.
+**Status:** protocol v2 durable replay E2E passed in Windows x64 CI run [48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593). Still experimental, not production-ready.
 
 ## Purpose
 
@@ -41,7 +41,7 @@ Connection discovery/retry and response polling have fixed deadlines. The work r
 
 ## Validation gate
 
-The Windows x64 end-to-end CTest now restarts Runtime and Supervisor, leaves a second event pending while Supervisor is offline, reopens Runtime against the same local journal, and verifies the Supervisor journal contains the two contiguous events exactly once. This CI test must pass before durable replay is marked validated. Windows 7, x86, EGT machines and real storage failure remain separate gates.
+The Windows x64 end-to-end CTest now restarts Runtime and Supervisor, leaves a second event pending while Supervisor is offline, reopens Runtime against the same local journal, and verifies the Supervisor journal contains the two contiguous events exactly once. The restart/replay CTest passed in Windows x64 CI run [48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593). It verifies that the old journal record remains intact and the pending next event is appended exactly once after Runtime and Supervisor restart. Windows 7, x86, EGT machines and real storage failure remain separate gates.
 
 
 ## Protocol v2 changes
