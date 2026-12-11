@@ -187,7 +187,7 @@ That inspected artifact contains the new Runtime bridge API but predates the lat
 
 - Actions artifact: [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708/artifacts/16557084990), ID `16557084990`, 468,678 bytes.
 - Outer artifact ZIP: SHA-256 `8a0b53eb4df67afe3ed0856afdb83d005f73f0a148715f76f15e99d9e23f4151`.
-- Inner CPack ZIP: 463,? bytes; SHA-256 `cd8b1edb37465b06cb711c4a2b6068c269d6190415e5ad7e4d90a0fd3aa4c6c6`.
+- Inner CPack ZIP: 473,131 bytes; SHA-256 `cd8b1edb37465b06cb711c4a2b6068c269d6190415e5ad7e4d90a0fd3aa4c6c6`.
 - Contents inspected: Runtime DLL (254,976 bytes), Supervisor EXE (233,984 bytes), Inspector, C example, C ABI header, CMake package metadata and Supervisor/bridge documentation.
 - Runtime DLL SHA-256: `95f8154c490152ae5dd9b691fe51a42efd5e734430aa9a227a7d10d13680f309`.
 - Supervisor EXE SHA-256: `e806367e91d5bc74ecfb36679bdefe2ec898af0c8e84152dcbbf731c0a8295d1`.
