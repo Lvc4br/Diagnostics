@@ -101,3 +101,28 @@ Foi acrescentado um leitor SQLite read-only concorrente aos quatro escritores. O
 ## 9. Próxima etapa
 
 A próxima rodada deve priorizar **concorrência multiprocesso, escrita concorrente nos formatos binário/JSONL e interrupções controladas**. Depois, medir CPU/RAM/footprint e ampliar a matriz para x86 e Windows 7 SP1. A seleção do backend só deve ocorrer após resultados reproduzíveis e critérios de aceitação previamente definidos.
+
+
+## 10. Validação adicional — leitor e escritores concorrentes (run 48800305774)
+
+**Commit de código testado:** `597577d8ba9339406a0ddc45f24fdcfabfcf1ac4`.  
+**Resultado:** Ubuntu x64 e Windows x64 — ambos os jobs concluídos com sucesso. Os artefatos dos dois runners confirmam `concurrent_writers=true` e `concurrent_reader=true`, além de integridade SQLite aprovada e recuperação dos 20.000 eventos em cada backend.
+
+O teste inicia uma conexão SQLite read-only junto a quatro conexões escritoras. O leitor observa snapshots durante os commits; o teste exige contagem monotônica e pelo menos um snapshot intermediário (maior que zero e menor que 1.000). Os escritores geram 1.000 registros no total, verificando 1.000 sequências únicas e `PRAGMA integrity_check`.
+
+### Resultados do benchmark nessa execução
+
+| Plataforma / backend | Eventos/s | Bytes/evento | Append p50 / p95 / p99 (µs) | Lote durável p50 / p95 / p99 (µs) |
+|---|---:|---:|---:|---:|
+| Ubuntu — binário | 186.952 | 52,00 | 0,861 / 0,881 / 1,022 | 322,573 / 1.027,307 / 1.564,556 |
+| Ubuntu — JSONL | 167.439 | 140,30 | 0,221 / 0,401 / 8,983 | 349,132 / 1.182,045 / 1.568,431 |
+| Ubuntu — SQLite WAL FULL | 38.579 | 28,672 | 0,370 / 0,461 / 1,853 | 352,237 / 1.327,988 / 2.291,502 |
+| Windows — binário | 23.281 | 52,00 | 0,7 / 0,9 / 10,4 | 3.823,3 / 6.039,3 / 9.388,5 |
+| Windows — JSONL | 22.095 | 140,30 | 0,6 / 1,2 / 10,8 | 3.810,5 / 5.824,9 / 8.147,6 |
+| Windows — SQLite WAL FULL | 22.711 | 28,672 | 0,5 / 0,9 / 3,1 | 3.877,2 / 6.507,5 / 8.416,5 |
+
+**Importante:** esta execução teve carga/condições de runner diferentes das execuções anteriores. Não comparar diretamente as taxas de execuções distintas como se fossem uma medição controlada. Os dados servem para registrar o resultado daquele run e validar que os testes automatizados passaram. O artefato Windows foi baixado e inspecionado; o artefato Ubuntu também confirma os mesmos indicadores booleanos.
+
+### Conclusão atualizada
+
+A concorrência leitor-escritor SQLite está aprovada em Linux x64 e Windows x64, dentro do escopo de múltiplas threads/conexões no mesmo processo. Ainda não há validação multiprocesso. Os testes de escrita concorrente dos backends binário e JSONL também não foram implementados. Nenhum backend foi selecionado.
