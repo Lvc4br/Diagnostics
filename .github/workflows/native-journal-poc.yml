@@ -2,7 +2,7 @@ name: Native journal benchmark (experimental)
 
 on:
   push:
-    branches: [experiment/native-journal-benchmark]
+    branches: [experiment/native-journal-benchmark, experiment/native-journal-multiprocess]
   pull_request:
     branches: [main]
   workflow_dispatch:
