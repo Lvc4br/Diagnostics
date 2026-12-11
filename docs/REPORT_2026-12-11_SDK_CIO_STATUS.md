@@ -162,3 +162,23 @@ Após a redação inicial deste relatório, o workflow [48836756405](https://git
 **Limite importante:** este build não contém a DLL Diagnostics, pois `vendor/diagnostics/diagnostics_runtime.dll` ainda não foi incorporada ao branch. Portanto, o artefato confirma que o CIO compila e empacota no modo sem Runtime; não confirma que o CIO carrega o Diagnostics nativo.
 
 Ainda falta executar o CIO.exe em Windows, incorporar a DLL oficial e repetir o build com Diagnostics incluído, depois confirmar o journal usando `diag_inspect`.
+
+
+## 10. Aditivo — DLL incorporada ao bundle CIO e teste executável automatizado em preparação
+
+Em atualização posterior, o CIO consumiu a prerelease versionada [Runtime 0.1.0 experimental — Windows x64](https://github.com/Lvc4br/Diagnostics/releases/tag/runtime-v0.1.0-experimental-ci2), conferindo os hashes da DLL e do Inspector.
+
+- Testes CIO [48839192471](https://github.com/Lvc4br/ponte/actions/runs/48839192471): 6/6 jobs aprovados; nos três jobs Windows a DLL real foi carregada por `ctypes`, eventos de início/encerramento foram persistidos e o Inspector validou dois registros.
+- Build CIO [48839192516](https://github.com/Lvc4br/ponte/actions/runs/48839192516): success. O CIO.exe foi publicado com referência à DLL dentro do arquivo PyInstaller.
+- CIO.exe: 111.613.691 bytes; SHA-256 `db8d2c931bd9dbbb22026e82ec62c05f3cae3665978c36e5beeedf4c9a5e6d05`.
+- ZIP Actions: 110.868.388 bytes; SHA-256 `e828c9e198bd268ffe3ba90552661e4b43254a72d89263d2fc6c914636c60dfc`.
+- O incremento em relação ao build sem DLL foi de 118.655 bytes.
+
+O branch CIO agora inclui um modo headless `--diagnostics-self-test <diretório>` para que o próprio executável empacotado inicialize o Runtime, emita os eventos de ciclo de vida e feche. O workflow foi ampliado para:
+1. inspecionar o arquivo PyInstaller e confirmar a DLL;
+2. executar o CIO.exe empacotado em modo smoke;
+3. validar o journal resultante com `diag_inspect.exe`, exigindo os eventos 1 e 6 e exatamente dois registros.
+
+A nova execução CI [48840802971](https://github.com/Lvc4br/ponte/actions/runs/48840802971) está em andamento na última consulta. **Não declarar ainda o smoke test do executável empacotado aprovado.** O teste DLL/journal/Inspector em processo Python está aprovado; a execução via bootloader PyInstaller aguarda o novo CI.
+
+O produto permanece experimental. Supervisor, IPC, Manager, criptografia, medição em hardware EGT, Windows 7 e x86 continuam pendentes.
