@@ -141,6 +141,7 @@ bool load_journal_state(const fs::path& path, JournalState& state) {
     while (input.read(reinterpret_cast<char*>(&event), sizeof(event))) {
         if (!valid_frame(event, kEvent) || event.sequence != expected ||
             !nonzero(event.instance_id, sizeof(event.instance_id)) ||
+            !nonzero(event.session_id, sizeof(event.session_id)) ||
             !nonzero(event.event_id, sizeof(event.event_id)) || !valid_event_identity(event) ||
             event.event_code < 1 || event.event_code > 7 || event.severity < 1 ||
             event.severity > 4 || event.operation_code > 9999) return false;
