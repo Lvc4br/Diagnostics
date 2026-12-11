@@ -333,9 +333,9 @@ class DiagnosticsManager:
 
     def list_occurrences(self, *, project_id: str | None = None,
                          state: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
-        if not isinstance(limit, int) or not 1 <= limit <= 1000:
+        if type(limit) is not int or not 1 <= limit <= 1000:
             raise ManagerError("occurrence limit must be between 1 and 1000")
-        if state is not None and state not in OCCURRENCE_STATES:
+        if state is not None and (not isinstance(state, str) or state not in OCCURRENCE_STATES):
             raise ManagerError("invalid occurrence state")
         clauses: list[str] = []
         params: list[Any] = []
@@ -365,7 +365,7 @@ class DiagnosticsManager:
         return [dict(row) for row in rows]
 
     def update_occurrence_state(self, occurrence_id: str, state: str) -> None:
-        if state not in OCCURRENCE_STATES:
+        if not isinstance(state, str) or state not in OCCURRENCE_STATES:
             raise ManagerError("invalid occurrence state")
         try:
             normalized_id = str(uuid.UUID(occurrence_id))
