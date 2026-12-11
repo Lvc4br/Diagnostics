@@ -5,6 +5,7 @@ Only allowlisted, structured diagnostic metadata is accepted. No network listene
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import hmac
 import json
 import os
@@ -109,7 +110,7 @@ class DiagnosticsManager:
         self._key = self.key_path.read_bytes()
         if len(self._key) != 32:
             raise ManagerError("authorization key is invalid")
-        with sqlite3.connect(self.db_path) as db:
+        with closing(sqlite3.connect(self.db_path)) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS packages (
                 package_id TEXT PRIMARY KEY, schema_version INTEGER NOT NULL,
                 package_sha256 TEXT NOT NULL, package_bytes INTEGER NOT NULL,
