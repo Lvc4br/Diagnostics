@@ -72,7 +72,16 @@ Todos os backends recuperaram 20.000 de 20.000 eventos em cada runner. Os númer
 
 Nenhum resultado autoriza declarar que um backend é o melhor para o Runtime em produção. Também não mede impacto sobre a aplicação hospedeira.
 
-## 7. Limitações ainda abertas
+
+## 7. Teste concorrente SQLite — em validação
+
+Foi adicionado um teste de concorrência com quatro threads e quatro conexões SQLite independentes no mesmo processo, WAL, `synchronous=FULL`, transações de 25 registros e 1.000 eventos no total. A verificação exige 1.000 linhas, 1.000 sequências distintas e `PRAGMA integrity_check = ok`.
+
+A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A validação da versão corrigida ainda está pendente; portanto, não há resultado aprovado para concorrência neste relatório.
+
+Este teste cobre apenas múltiplas threads/conexões no mesmo processo para SQLite. Não valida concorrência multiprocesso, nem gravações concorrentes nos backends binário ou JSONL.
+
+## 8. Limitações ainda abertas
 
 - Somente Linux x64 e Windows x64; x86 e Windows 7 ainda não foram testados.
 - Não houve teste real de perda de energia, falha física, disco cheio, interrupção de escrita ou contenção multiprocesso.
@@ -81,6 +90,6 @@ Nenhum resultado autoriza declarar que um backend é o melhor para o Runtime em 
 - Não há Supervisor, IPC, Runtime integrado à ABI C, criptografia ou transmissão ao Manager.
 - Os resultados vêm de runners GitHub Actions, não de PCs antigos da EGT.
 
-## 8. Próxima etapa
+## 9. Próxima etapa
 
 A próxima rodada deve priorizar **integridade e recuperação do SQLite**, seguida por concorrência e interrupções controladas. Depois, medir CPU/RAM/footprint e ampliar a matriz para x86 e Windows 7 SP1. A seleção do backend só deve ocorrer após resultados reproduzíveis e critérios de aceitação previamente definidos.
