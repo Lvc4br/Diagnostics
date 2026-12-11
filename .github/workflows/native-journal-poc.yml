@@ -4,7 +4,7 @@ on:
   push:
     branches: [experiment/native-journal-benchmark, experiment/native-journal-multiprocess]
   pull_request:
-    branches: [main]
+    branches: [main, experiment/native-journal-benchmark]
   workflow_dispatch:
 
 permissions:
