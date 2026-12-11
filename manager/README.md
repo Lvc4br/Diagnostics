@@ -31,3 +31,24 @@ The offline core exposes `DiagnosticsManager.ingest_supervisor_journal(path, dev
 
 ## Run tests
 `python -m unittest discover -s manager/tests -v`
+
+
+## CLI local
+
+From the repository root:
+
+```powershell
+python -m manager.cli --root .\manager-data init
+python -m manager.cli --root .\manager-data project add cio "CIO"
+python -m manager.cli --root .\manager-data project list
+python -m manager.cli --root .\manager-data device register <PROJECT_UUID> <ANONYMOUS_DEVICE_UUID>
+python -m manager.cli --root .\manager-data queue --project-id <PROJECT_UUID>
+```
+
+Import a Supervisor journal after registering its installation ID to a project:
+
+```powershell
+python -m manager.cli --root .\manager-data ingest-supervisor <PATH_TO_SUPERVISOR_JOURNAL> --device-id <ANONYMOUS_DEVICE_UUID> --project-id <PROJECT_UUID>
+```
+
+The CLI is an offline technical preview, not the final Manager interface. It never deletes local journals. The `authorize-delete` command only prints a package-specific HMAC authorization token after the Manager rechecks stored and backup copies.
