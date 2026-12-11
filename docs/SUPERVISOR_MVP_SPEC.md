@@ -181,7 +181,7 @@ No Manager, remote transmission, central backup, deletion authorization, GUI, Wi
 A first Windows-only prototype now exists under supervisor/ and is built by the root CMake project:
 - diagnostics_supervisor: local named-pipe server;
 - supervisor_smoke: launches the server, negotiates HELLO, sends one allowlisted event, receives ACK and checks the separate journal;
-- current-user SID DACL, remote-client rejection and client SID verification;
+- current-user SID DACL, remote-client rejection and client process SID verification via GetNamedPipeClientProcessId;
 - independent append-only journal; ACK only after WriteFile and FlushFileBuffers succeed;
 - fixed-size versioned frame with CRC32, application/session IDs, sequence and event ID.
 
