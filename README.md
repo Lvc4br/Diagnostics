@@ -50,6 +50,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 - [Especificação MVP do Supervisor](docs/SUPERVISOR_MVP_SPEC.md)
 - [Contrato da ponte Runtime → Supervisor](docs/RUNTIME_SUPERVISOR_BRIDGE.md)
 - [Projeto de replay durável e recuperação após reinício](docs/DURABLE_SUPERVISOR_REPLAY_DESIGN.md)
+- [Projeto de autenticação IPC v3 e anti-replay](docs/SUPERVISOR_IPC_AUTH_DESIGN.md)
 - [Especificação MVP do Manager](docs/MANAGER_MVP_SPEC.md)
 - [Protótipo do Supervisor (Windows)](supervisor/README.md)
 - [Núcleo offline do Manager](manager/README.md)
