@@ -269,3 +269,50 @@ Os testes anteriores de escrita multiprocesso, recuperação e detecção de cau
 ### Próxima etapa
 
 Adicionar falhas de escrita e sincronização controladas por uma camada de I/O injetável de teste, sem encher o disco dos runners. O teste deve distinguir bytes aceitos, bytes gravados, dados sincronizados e dados recuperáveis após reabertura. Não escolher backend com base apenas nesta POC.
+
+
+## 15. Falhas controladas de I/O — aprovadas no POC (run 48821951146)
+
+**Commit testado:** `8729a30d6c0f2e344050158046c55ff8b01a03e6`.  
+**CI:** Ubuntu x64/GCC 15.2 e Windows x64/MSVC 1952 — ambos concluídos com sucesso.  
+**Artefatos:** Ubuntu `16544036262`; Windows `16543216953`.
+
+Os dois artefatos confirmam os três indicadores novos como `true`:
+
+| Cenário | Ubuntu x64 | Windows x64 |
+|---|---:|---:|
+| Falha de escrita detectada | aprovado | aprovado |
+| Registro binário parcial: registro anterior recuperado e cauda danificada identificada | aprovado | aprovado |
+| Falha de sincronização: sucesso durável não confirmado | aprovado | aprovado |
+
+### O que foi exercitado
+
+1. **Falha de escrita:** tentativa de gravar em diretório pai inexistente; o erro de abertura/escrita é detectado.
+2. **Registro parcial:** grava-se um frame binário completo e apenas 17 bytes do frame seguinte. Após reabertura, o registro completo é recuperado e a cauda incompleta é identificada.
+3. **Falha de sync:** um registro é escrito e o buffer de usuário é descarregado; uma falha determinística é injetada na função de sincronização. O teste exige que o caminho não declare sucesso durável, embora a leitura imediata ainda encontre o registro no ambiente de teste.
+
+### Limites importantes
+
+Estes são testes controlados de falha, não simulações completas de falhas físicas:
+- a falha de escrita não é disco cheio; é uma falha previsível de abertura/escrita causada por diretório inexistente;
+- o registro parcial é uma gravação curta simulada deliberadamente, não interrupção elétrica durante uma chamada real do sistema;
+- a falha de sync usa um ponto de injeção determinístico, não uma falha real retornada por `FlushFileBuffers` ou `fdatasync`;
+- a leitura imediata após a falha de sync não prova persistência após queda de energia;
+- o teste não valida recuperação de lote parcial para JSONL neste novo cenário, nem cobre todos os pontos de interrupção.
+
+### Distinções de estado que permanecem obrigatórias
+
+O Runtime não pode confundir:
+- evento aceito pela API;
+- bytes escritos no buffer/processo;
+- bytes sincronizados conforme o mecanismo solicitado;
+- evento recuperável após reabertura;
+- cópia independente confirmada pelo Supervisor.
+
+Uma falha de sincronização não pode ser reportada como persistência confirmada. Um registro parcial não pode ser promovido a evento íntegro. A evidência deve registrar a falha e preservar os registros completos anteriores.
+
+**Conclusão:** os três cenários de falha controlada passaram nos dois sistemas. A evidência melhora a validação de erro de I/O e recuperação básica, mas não prova durabilidade diante de falha real de hardware/energia nem define o backend definitivo.
+
+### Próxima etapa
+
+Evoluir a abstração de I/O para injetar resultados de escrita curta, erro de escrita e erro de sincronização em pontos definidos; adicionar testes equivalentes para JSONL e interrupção em diferentes posições do lote; depois avaliar disco cheio de forma segura e reproduzível, sem consumir o disco do runner. Em paralelo, especificar como Runtime e Supervisor reconciliam aceito, escrito, sincronizado e confirmado.
