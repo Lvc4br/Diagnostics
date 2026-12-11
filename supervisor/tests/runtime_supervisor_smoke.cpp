@@ -7,6 +7,7 @@
 #include <string>
 #include <iostream>
 #include <array>
+#include <algorithm>
 #include <cstdint>
 
 namespace fs = std::filesystem;
