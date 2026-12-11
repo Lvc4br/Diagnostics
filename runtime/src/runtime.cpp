@@ -351,16 +351,6 @@ bool acquire_journal_lock(diag_runtime* r) {
 #endif
 }
 
-#if defined(_WIN32)
-void trace_supervisor_attempt(diag_runtime* r, std::uint64_t sequence,
-                              std::uint64_t remote_high_water, bool read_ok, bool acknowledged) {
-    wchar_t enabled[2]{};
-    if (GetEnvironmentVariableW(L"DIAG_SUPERVISOR_TRACE", enabled, 2) == 0) return;
-    std::ofstream trace(r->journal.parent_path() / L"supervisor-trace.log", std::ios::app);
-    if (trace) trace << "sequence=" << sequence << " remote_high_water=" << remote_high_water
-                     << " read_ok=" << read_ok << " acknowledged=" << acknowledged << "\n";
-}
-#endif
 void worker_main(diag_runtime* r) {
 #if defined(_WIN32)
     auto next_supervisor_retry = std::chrono::steady_clock::time_point::min();
@@ -436,7 +426,6 @@ void worker_main(diag_runtime* r) {
             std::uint64_t remote_high_water = 0;
             const bool acknowledged = read_ok &&
                 forward_to_supervisor(pipe_name, instance_id, event, &remote_high_water);
-            trace_supervisor_attempt(r, replay_sequence, remote_high_water, read_ok, acknowledged);
             std::lock_guard<std::mutex> lock(r->mutex);
             if (!read_ok) {
                 r->state = DIAG_STATE_CRITICAL;
