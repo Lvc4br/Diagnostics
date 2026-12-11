@@ -101,3 +101,15 @@ O Runtime possui agora a API experimental `diag_supervisor_configure`. O integra
 O teste de integração ponta a ponta passou no Windows x64. O CMake foi atualizado para instalar o Supervisor e seus documentos no pacote Windows; o workflow agora falha se o executável ou documentação não estiverem presentes após `cmake --install`. **Essa nova composição do ZIP ainda aguarda a rodada de CI após a alteração de instalação.** O pacote prerelease antigo `runtime-v0.1.0-experimental-ci2` não contém o Supervisor nem a nova API; não o usar como se fosse o pacote integrado.
 
 O Supervisor continua Windows-only e experimental. A conexão usa sessões curtas por evento, sem replay durável, segredo criptográfico/MAC, anti-replay persistente ou reconciliação de journal. O pacote Linux continua Runtime-only.
+
+
+### Pacote Windows Runtime + Supervisor inspecionado — 11/12/2026
+
+- Artifact [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708/artifacts/16557084990), ID `16557084990`.
+- ZIP interno: 473.131 bytes; SHA-256 `cd8b1edb37465b06cb711c4a2b6068c269d6190415e5ad7e4d90a0fd3aa4c6c6`.
+- `diagnostics_runtime.dll`: 254.976 bytes; SHA-256 `95f8154c490152ae5dd9b691fe51a42efd5e734430aa9a227a7d10d13680f309`.
+- `diagnostics_supervisor.exe`: 233.984 bytes; SHA-256 `e806367e91d5bc74ecfb36679bdefe2ec898af0c8e84152dcbbf731c0a8295d1`.
+- Também inclui Inspector, exemplo C, header C ABI, export CMake e documentação da ponte.
+- O ZIP foi baixado, extraído e inspecionado; a composição Runtime + Supervisor está confirmada.
+
+O pacote é Windows x64 experimental. O pacote Linux continua Runtime-only; Windows 7, x86 e hardware EGT ainda são gates separados. A release prerelease antiga `runtime-v0.1.0-experimental-ci2` não contém o Supervisor; use o novo artefato de CI acima para testar a composição integrada.
