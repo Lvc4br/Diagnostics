@@ -1,6 +1,6 @@
 # Supervisor MVP — technical specification
 
-**Status:** design baseline for the next implementation increment  
+**Status:** experimental Windows x64 implementation; durable replay v2 CI pending  
 **Date:** 11/12/2026  
 **Target:** Windows x64 experimental MVP; Windows 7, x86 and EGT hardware remain separate compatibility gates.
 
@@ -14,7 +14,7 @@ It is not an application manager:
 - it must not block the host waiting indefinitely;
 - it must not require network or Manager availability.
 
-The Runtime remains responsible for its local journal. The Supervisor owns a separate journal. No shared journal file and no shared write handle.
+The Runtime remains responsible for its local journal. The Supervisor owns a separate journal. No shared journal file and no shared write handle. Runtime stores a random persistent installation ID; Supervisor reconstructs its high-water sequence from its own journal at startup.
 
 ## 2. MVP deployment decision
 
@@ -67,7 +67,7 @@ Every frame carries:
 - frame length;
 - application instance ID (random, non-identifying);
 - session ID;
-- monotonically increasing sequence number for that Runtime session;
+- monotonically increasing durable sequence number for that Runtime installation;
 - event ID;
 - event timestamp;
 - allowlisted event code and severity;
@@ -96,8 +96,8 @@ Unknown versions/types, oversized frames, invalid codes, invalid integrity, dupl
 - Queue acceptance in memory is never equivalent to durable ACK.
 - If write, flush or storage validation fails, no success ACK is sent.
 - Runtime must retain its own event and mark independent preservation as unconfirmed.
-- Repeated delivery is idempotent by application instance ID, session ID, sequence and event ID.
-- A duplicate of an already persisted event may receive the original ACK after verifying the stored record.
+- Repeated delivery is identified by stable Runtime installation ID, durable sequence and event ID; session ID is fresh per IPC connection. The Supervisor reports its journal high-water sequence during HELLO.
+- A duplicate of the latest already persisted sequence may receive an ACK after comparing its stored event payload. Older-than-high-water requests are rejected unless a future durable index can prove their prior receipt.
 - Sequence gaps are recorded; missing events are never fabricated.
 - Reconnection resumes from the last confirmed sequence, with bounded replay from Runtime's local journal.
 
@@ -199,3 +199,15 @@ The MVP uses one short-lived HELLO/EVENT session per event (sequence 1 per sessi
 The end-to-end CTest starts the actual Supervisor process, configures Runtime, emits one event, waits for Supervisor acknowledgement, shuts down and checks the independent journal. CI run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142) passed Windows x64 and Ubuntu x64. The Windows job included the Runtime → Supervisor end-to-end test; Ubuntu validated the portable Runtime SDK build/tests and package. The Supervisor remains Windows-only. The later run [48847050368](https://github.com/Lvc4br/Diagnostics/actions/runs/48847050368) also completed the Windows Test, installed-package, consumer and ZIP steps successfully; the final job completion status was still updating when this note was written.
 
 This bridge is still experimental. It does not replay previously unacknowledged events after process restart, has no cryptographic session secret or message MAC, no persistent anti-replay/deduplication, and no journal reconciliation. Each event opens a new pipe session, which is simple but inefficient. Windows 7, x86 Runtime and EGT hardware remain unvalidated.
+
+
+## 12. Protocol v2 implementation update — CI pending
+
+- Runtime now persists a random installation identity in `runtime-instance.bin`; it is stable across process restarts and is not derived from machine/user/network attributes.
+- Runtime journal sequence is used as the IPC sequence. Event ID is stable for the installation/sequence pair.
+- HELLO_ACK returns Supervisor's journal-derived high-water sequence.
+- Supervisor scans and validates its journal before accepting clients, rejects mixed Runtime identities, sequence gaps and invalid v2 frames, and can re-ACK an identical duplicate of its latest committed event without writing it twice.
+- Runtime worker streams pending local journal events one at a time after the Supervisor high-water mark. Retry polling is bounded; IPC remains off the host caller thread.
+- Manager importer was updated to accept v2 journals with contiguous sequences and stable event identities.
+- End-to-end smoke now covers Runtime shutdown/reopen, Supervisor restart and replay of a pending event. The latest Windows CI must pass before this increment is marked validated.
+- Existing v1 Supervisor journals are not silently migrated; preserve them and use a fresh versioned journal or a separately reviewed migration tool.
