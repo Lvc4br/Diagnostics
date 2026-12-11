@@ -157,10 +157,13 @@ class DiagnosticsManager:
             raise ManagerError("package not found")
         package_hash, schema_version, backup_id, backup_hash, validation, backup_state = row
         backup_path = self.backups / f"{backup_id}.json"
-        if validation != "VALIDATED" or backup_state != "BACKUP_VERIFIED" or not backup_path.is_file():
+        stored_path = self.incoming / f"{package_id}.json"
+        if validation != "VALIDATED" or backup_state != "BACKUP_VERIFIED" or not backup_path.is_file() or not stored_path.is_file():
             raise ManagerError("central validation or backup is not confirmed")
-        if not hmac.compare_digest(package_hash, _sha256(backup_path)) or not hmac.compare_digest(backup_hash, _sha256(backup_path)):
-            raise ManagerError("backup integrity check failed")
+        if (not hmac.compare_digest(package_hash, _sha256(stored_path)) or
+                not hmac.compare_digest(package_hash, _sha256(backup_path)) or
+                not hmac.compare_digest(backup_hash, _sha256(backup_path))):
+            raise ManagerError("stored package or backup integrity check failed")
         claims = {"package_id": package_id, "package_sha256": package_hash,
                   "schema_version": schema_version, "backup_id": backup_id,
                   "validation_state": validation, "backup_state": backup_state}
@@ -184,7 +187,10 @@ class DiagnosticsManager:
                 return False
             package_hash, schema_version, backup_id, backup_hash, validation, backup_state = row
             backup_path = self.backups / f"{backup_id}.json"
+            stored_path = self.incoming / f"{claims['package_id']}.json"
             return (
+                stored_path.is_file() and
+                hmac.compare_digest(package_hash, _sha256(stored_path)) and
                 package_hash == claims["package_sha256"] and
                 schema_version == claims["schema_version"] and
                 backup_id == claims["backup_id"] and
