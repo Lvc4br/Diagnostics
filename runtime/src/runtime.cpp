@@ -148,9 +148,18 @@ bool write_supervisor_exact(HANDLE pipe, const void* data, DWORD size) {
 bool read_supervisor_exact(HANDLE pipe, void* data, DWORD size) {
     auto* bytes = static_cast<std::uint8_t*>(data);
     DWORD offset = 0;
+    const ULONGLONG deadline = GetTickCount64() + 300;
     while (offset < size) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) return false;
+        if (available == 0) {
+            if (GetTickCount64() >= deadline) return false;
+            Sleep(5);
+            continue;
+        }
+        const DWORD requested = (std::min)(available, size - offset);
         DWORD received = 0;
-        if (!ReadFile(pipe, bytes + offset, size - offset, &received, nullptr) || received == 0)
+        if (!ReadFile(pipe, bytes + offset, requested, &received, nullptr) || received == 0)
             return false;
         offset += received;
     }
@@ -179,7 +188,16 @@ bool supervisor_exchange(HANDLE pipe, SupervisorFrame& frame, std::uint16_t expe
 bool forward_to_supervisor(const std::wstring& pipe_name,
                            const std::array<std::uint8_t, 16>& instance_id,
                            const DiskEvent& event) {
-    if (pipe_name.empty() || !WaitNamedPipeW(pipe_name.c_str(), 100)) return false;
+    if (pipe_name.empty()) return false;
+    bool available = false;
+    const ULONGLONG deadline = GetTickCount64() + 300;
+    do {
+        if (WaitNamedPipeW(pipe_name.c_str(), 25)) { available = true; break; }
+        const DWORD error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_SEM_TIMEOUT) return false;
+        Sleep(5);
+    } while (GetTickCount64() < deadline);
+    if (!available) return false;
     HANDLE pipe = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) return false;
