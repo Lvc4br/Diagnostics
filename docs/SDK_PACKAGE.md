@@ -1,0 +1,58 @@
+# Diagnostics SDK — pacote reutilizável
+
+**Estado:** experimental v0.1.0. Não é uma distribuição de produção.
+
+O pacote foi organizado para que uma aplicação hospedeira possa incorporar o Runtime sem depender do código interno do Diagnostics. O contrato público é o header `include/diagnostics/diagnostics.h`, com ABI C versionada. O consumidor não precisa usar C++: qualquer linguagem que consiga chamar uma biblioteca compartilhada por ABI C pode criar um adaptador (por exemplo, ctypes, P/Invoke ou JNI).
+
+## O que o pacote entrega hoje
+
+- Biblioteca nativa compartilhada do Runtime.
+- Header C ABI e códigos de evento allowlisted.
+- Export de CMake `Diagnostics::Runtime` para consumidores C/C++.
+- Exemplo C, smoke test e ferramenta de inspeção somente leitura.
+- ZIP portátil gerado pelo CPack/CI.
+
+O Runtime mantém um journal local, fila limitada, sequência e CRC32. A API separa evento aceito em memória de evento persistido localmente. O Runtime não encerra, reinicia, corrige nem controla a aplicação hospedeira.
+
+## Estrutura do ZIP
+
+```text
+Diagnostics-Runtime-0.1.0-experimental/
+  bin/                 # DLL/.so e ferramentas de demonstração
+  include/diagnostics/ # contrato C ABI
+  lib/                 # import library/arquivos de link quando gerados
+  lib/cmake/DiagnosticsRuntime/
+  README_PORTABLE.md
+```
+
+A localização exata de artefatos e dependências varia por plataforma/toolchain. O consumidor deve manter a biblioteca compartilhada junto ao executável ou em diretório de busca explícito e autorizado pelo sistema.
+
+## Integração C/C++
+
+1. Extraia o pacote em uma pasta versionada da aplicação, por exemplo `vendor/diagnostics-runtime/`.
+2. Adicione o diretório ao `CMAKE_PREFIX_PATH`.
+3. Use `find_package(DiagnosticsRuntime CONFIG REQUIRED)` e vincule `Diagnostics::Runtime`.
+4. Distribua a DLL/.so compatível com a arquitetura do processo.
+5. Inicialize o Runtime com identificador de aplicação e diretório de dados gravável.
+6. Emita somente códigos allowlisted e valores técnicos estruturados.
+7. Faça flush fora da thread de interface e finalize com timeout limitado.
+
+## Integração de outras linguagens
+
+A ABI C é o ponto de integração. O wrapper da linguagem deve reproduzir os tamanhos/alinhamentos do header, usar chamadas cdecl quando aplicável, manter buffers UTF-8 vivos durante cada chamada e respeitar o ciclo de vida do handle. Não passe strings livres, caminhos de documentos, valores de engenharia, conteúdo de planilhas, credenciais ou dados pessoais.
+
+## Aplicações desktop e servidores
+
+O Runtime é uma biblioteca carregada pelo processo hospedeiro; não é um serviço Windows, daemon Linux ou agente remoto. Em aplicações servidoras, cada processo/instância deve receber um identificador de aplicação e um diretório de dados próprios. Não compartilhe o mesmo journal entre processos: o Runtime atual aplica lock exclusivo por arquivo e rejeita um segundo escritor.
+
+A implantação em servidores pode usar a mesma ABI, mas a execução como serviço, identidade/ACL de serviço, rotação operacional, Supervisor, IPC autenticado e centralização ainda precisam ser implementados e validados. Não exponha o diretório de diagnóstico como compartilhamento público.
+
+## Privacidade e limites
+
+O catálogo v1 permite somente eventos estruturados de início, operação, aviso, erro, encerramento e falha fatal. O Runtime atual não coleta mensagens livres, nomes de usuário, nomes de máquina, caminhos de arquivos, conteúdo de documentos ou dados de negócio. CRC32 detecta corrupção acidental, mas não autentica nem impede adulteração deliberada.
+
+Ainda não há Supervisor integrado, criptografia, assinatura, Manager, transmissão, retenção, exclusão autorizada ou validação de energia/queda física. Windows 7, x86 e hardware legado não estão validados. Não classificar o pacote como seguro, universal ou pronto para produção antes dessas validações.
+
+## Compatibilidade
+
+Os binários são específicos de sistema operacional, arquitetura e toolchain. O pacote x64 Windows não pode ser carregado por processo x86. O C ABI reduz acoplamento de compilador, mas não elimina diferenças de CRT, loader e dependências do sistema. O consumidor deve testar no Windows/Linux e na versão mínima de SO que declara suportar.
