@@ -133,7 +133,7 @@ Ainda não existe fluxo integrado Runtime → Supervisor → Manager. A etapa se
 - `diag_flush` continues to mean Runtime-local persistence only, not Supervisor ACK.
 - Added `supervisor/tests/runtime_supervisor_smoke.cpp`, which launches the real Supervisor, configures the Runtime, emits an event, waits for ACK, shuts down and verifies the independent 104-byte Supervisor frame.
 - CI run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142) passed Windows x64 and Ubuntu x64. Both completed Configure, Build, CTest, package install, installed smoke test, external CMake consumer, ZIP and artifact upload. The Windows Test step passed with the end-to-end target registered.
-- The next CI run for the Manager importer [48847050368](https://github.com/Lvc4br/Diagnostics/actions/runs/48847050368) had Ubuntu success; Windows was still running at report update.
+- The dedicated Manager importer matrix [48847051430](https://github.com/Lvc4br/Diagnostics/actions/runs/48847051430) passed all six combinations: Windows and Ubuntu with Python 3.11, 3.12 and 3.13.
 
 Limitations: one session per event is inefficient; no durable replay of unacknowledged prior events after process restart, no cryptographic session secret/MAC, no persistent anti-replay/deduplication, no journal reconciliation, and no Manager network transport. CRC32 is not cryptographic authentication. Windows 7/x86 and EGT hardware are not validated by this x64 test.
 
