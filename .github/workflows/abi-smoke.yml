@@ -42,6 +42,7 @@ jobs:
       - name: Compile C++ header consumer (MSVC x64)
         shell: cmd
         run: cl /nologo /std:c++17 /W4 /WX /c tests\abi\header_smoke.cpp /Fo:abi-cpp.obj
+
   windows-msvc-x86:
     runs-on: windows-latest
     steps:
@@ -52,8 +53,8 @@ jobs:
           arch: x86
       - name: Compile C header consumer (MSVC x86)
         shell: cmd
-        run: cl /nologo /std:c11 /W4 /WX /c tests\\abi\\header_smoke.c /Fo:abi-c-x86.obj
+        run: cl /nologo /std:c11 /W4 /WX /c tests\abi\header_smoke.c /Fo:abi-c-x86.obj
       - name: Compile C++ header consumer (MSVC x86)
         shell: cmd
-        run: cl /nologo /std:c++17 /W4 /WX /c tests\\abi\\header_smoke.cpp /Fo:abi-cpp-x86.obj
+        run: cl /nologo /std:c++17 /W4 /WX /c tests\abi\header_smoke.cpp /Fo:abi-cpp-x86.obj
 
