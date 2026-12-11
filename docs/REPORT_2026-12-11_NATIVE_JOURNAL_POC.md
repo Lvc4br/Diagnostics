@@ -168,3 +168,49 @@ A aprovação demonstra que o SQLite WAL suportou este teste de quatro processos
 Os testes multiprocesso abrangem somente SQLite. Os formatos binário e JSONL ainda não possuem protocolo de locking/serialização multiprocesso testado. Não se deve permitir que múltiplos processos gravem nesses arquivos sem definir e validar um mecanismo explícito de coordenação.
 
 **Conclusão:** SQLite passa a ter evidência positiva de concorrência multiprocesso em Windows x64 e Ubuntu x64, dentro do escopo acima. Isso fortalece sua candidatura, mas não decide o backend final do Diagnostics Runtime.
+
+
+## 12. Validação multiprocesso dos journals binário e JSONL — aprovada (run 48815952673)
+
+**Commit testado:** `13921ea63dd567045a3c2fc5e1cfa59c06b6714b`.  
+**CI:** Ubuntu x64/GCC e Windows x64/MSVC — ambos os jobs concluídos com sucesso.  
+**Artefatos:** Ubuntu `16538351797`; Windows `16539735880`.
+
+A implementação experimental usa um arquivo sidecar estável por journal e mantém o bloqueio exclusivo durante abertura, gravação do lote e sincronização durável:
+- Windows: `LockFileEx` / `UnlockFileEx`.
+- Linux: `flock`.
+
+Para cada formato (binário e JSONL), quatro processos independentes gravaram 250 registros cada, em lotes de 25. Os artefatos dos dois runners confirmam:
+
+| Verificação | Ubuntu x64 | Windows x64 |
+|---|---:|---:|
+| Quatro processos por formato | aprovado | aprovado |
+| Binário: 1.000 registros e recuperação completa | aprovado | aprovado |
+| JSONL: 1.000 registros e recuperação completa | aprovado | aprovado |
+| Sequências esperadas, sem duplicação ou lacunas | aprovado | aprovado |
+| SQLite: testes anteriores de concorrência e integridade | aprovado | aprovado |
+| Recuperação dos 20.000 eventos nos três backends | aprovado | aprovado |
+
+Os campos booleanos `binary_multiprocess`, `binary_recovery_complete`, `jsonl_multiprocess` e `jsonl_recovery_complete` foram `true` nos dois artefatos. Os testes SQLite existentes também permaneceram aprovados.
+
+### O que este resultado demonstra
+
+Os processos cooperantes conseguiram serializar lotes no mesmo host, usando os mecanismos de bloqueio nativos de cada sistema. O bloqueio foi mantido até a sincronização solicitada pelo sistema operacional. Isso demonstra viabilidade técnica inicial do protocolo para Linux x64 e Windows x64 em runners de CI.
+
+### Limites e correção pendente identificada na revisão
+
+- O teste atual termina os processos escritores normalmente; **a liberação do bloqueio após encerramento forçado ainda não foi testada**.
+- Timeout de contenção ainda não possui teste automatizado dedicado.
+- Não há garantia para SMB/NFS, compartilhamentos de rede, múltiplas máquinas, falha de energia ou todos os pontos de crash.
+- A revisão do validador JSONL identificou que ele ainda precisa rejeitar explicitamente um último registro sem newline. O teste de escrita atual só gera linhas completas; portanto, a aprovação multiprocesso não valida esse caso de recuperação.
+- A validação de recuperação após truncamento/corrupção dos journals concorrentes deve ser adicionada separadamente.
+
+### Próxima etapa
+
+Antes de ampliar a carga ou considerar esse protocolo para o Runtime:
+1. corrigir e testar a detecção de linha JSONL final incompleta;
+2. testar truncamento de frame binário após gravação multiprocesso;
+3. encerrar forçadamente um escritor enquanto mantém o lock e verificar que outro processo consegue prosseguir;
+4. testar timeout de aquisição e garantir que o erro não deixa o journal em estado inconsistente.
+
+**Conclusão:** a escrita multiprocesso binária e JSONL passa no teste básico de quatro processos, 1.000 registros por formato, em Ubuntu x64 e Windows x64. É uma aprovação restrita do POC, não uma decisão de backend nem uma garantia de durabilidade em produção.
