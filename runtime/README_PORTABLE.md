@@ -45,7 +45,7 @@ O integrador deve iniciar o processo Supervisor separadamente, com nome de pipe 
 Exemplo de inicialização do processo (use um nome único por instância e um diretório gravável):
 
 ```bat
-bin\\diagnostics_supervisor.exe "\\\\.\\pipe\\Diagnostics.myapp-unique" "%LOCALAPPDATA%\\MyApp\\Diagnostics\\supervisor"
+bin\diagnostics_supervisor.exe "\\.\pipe\Diagnostics.myapp-unique" "%LOCALAPPDATA%\MyApp\Diagnostics\supervisor"
 ```
 
 O nome do pipe passado a `diag_supervisor_configure` deve ser exatamente o mesmo. O host é responsável por iniciar e encerrar o processo; o Diagnostics não controla nem reinicia a aplicação hospedeira.
