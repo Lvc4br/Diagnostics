@@ -61,6 +61,11 @@ int wmain(int argc, wchar_t** argv) {
     DWORD exit_code=99; GetExitCodeProcess(pi.hProcess,&exit_code);
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     const fs::path journal=directory/L"supervisor-events.bin";
-    return ok && waited==WAIT_OBJECT_0 && exit_code==0 && fs::exists(journal) &&
-        fs::file_size(journal)==sizeof(Frame) ? 0 : 5;
+    const auto journal_bytes = fs::exists(journal) ? fs::file_size(journal) : 0;
+    if (!(ok && waited==WAIT_OBJECT_0 && exit_code==0 && journal_bytes==sizeof(Frame))) {
+        std::wcerr << L"Smoke failed: exchange=" << ok << L", wait=" << waited
+                   << L", supervisor_exit=" << exit_code << L", journal_bytes=" << journal_bytes << std::endl;
+        return 5;
+    }
+    return 0;
 }
