@@ -278,6 +278,68 @@ static bool run_sqlite(const fs::path& path, std::uint64_t count, std::uint64_t 
     return true;
 }
 
+static bool sqlite_integrity_check(const fs::path& path) {
+    sqlite3* db = nullptr;
+    if (sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    sqlite3_stmt* stmt = nullptr;
+    bool ok = false;
+    if (sqlite3_prepare_v2(db, "PRAGMA integrity_check", -1, &stmt, nullptr) == SQLITE_OK &&
+        sqlite3_step(stmt) == SQLITE_ROW) {
+        const auto* value = sqlite3_column_text(stmt, 0);
+        ok = value && std::string(reinterpret_cast<const char*>(value)) == "ok";
+    }
+    if (stmt) sqlite3_finalize(stmt);
+    sqlite3_close(db);
+    return ok;
+}
+
+static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database,
+        bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok) {
+    integrity_ok = sqlite_integrity_check(database);
+
+    const fs::path corrupted = root / "events-corrupted.sqlite3";
+    fs::copy_file(database, corrupted, fs::copy_options::overwrite_existing);
+    const auto original_size = fs::file_size(corrupted);
+    if (original_size < 4096) return false;
+    fs::resize_file(corrupted, original_size / 2);
+    corruption_detected = !sqlite_integrity_check(corrupted);
+
+    const fs::path interrupted = root / "transaction-interrupted.sqlite3";
+    sqlite3* db = nullptr;
+    if (sqlite3_open(interrupted.string().c_str(), &db) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    char* err = nullptr;
+    const char* setup = "CREATE TABLE sample(value INTEGER NOT NULL);"
+                        "BEGIN IMMEDIATE; INSERT INTO sample(value) VALUES(42);";
+    if (sqlite3_exec(db, setup, nullptr, nullptr, &err) != SQLITE_OK) {
+        sqlite3_free(err); sqlite3_close(db); return false;
+    }
+    // Closing with an uncommitted transaction exercises SQLite's rollback-on-close behavior.
+    const int close_rc = sqlite3_close(db);
+    if (close_rc != SQLITE_OK) return false;
+
+    if (sqlite3_open(interrupted.string().c_str(), &db) != SQLITE_OK) {
+        if (db) sqlite3_close(db);
+        return false;
+    }
+    sqlite3_stmt* query = nullptr;
+    if (sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM sample", -1, &query, nullptr) != SQLITE_OK) {
+        sqlite3_close(db); return false;
+    }
+    const bool row_ok = sqlite3_step(query) == SQLITE_ROW &&
+                        sqlite3_column_int64(query, 0) == 0;
+    sqlite3_finalize(query);
+    const bool integrity_after_reopen = sqlite_integrity_check(interrupted);
+    sqlite3_close(db);
+    uncommitted_rollback_ok = row_ok && integrity_after_reopen;
+    return integrity_ok && corruption_detected && uncommitted_rollback_ok;
+}
+
 static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
                                     bool& truncation_ok, bool& crc_ok, bool& jsonl_tail_ok) {
     std::uint64_t recovered = 0; bool damaged = false;
