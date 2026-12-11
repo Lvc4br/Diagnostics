@@ -2,8 +2,8 @@
 
 **Data:** 2026-12-11  
 **Branch:** `experiment/native-journal-benchmark`  
-**Commit validado:** `d47310a527c09b64567c6dc722a7569c9f23f1c8`  
-**CI:** execução `48798748716` — Ubuntu x64 e Windows x64: sucesso.  
+**Commit validado:** `f8b7a2eb4d4d6c135ac5637da579294260000e41`  
+**CI:** execução `48799520182` — Ubuntu x64 e Windows x64: sucesso.  
 **Classificação:** experimento C++17; não é o Diagnostics Runtime e não define o backend definitivo.
 
 ## 1. Escopo
@@ -22,14 +22,18 @@ Os campos são sintéticos e numéricos. Nenhum dado pessoal, conteúdo de engen
 
 A execução mais recente do GitHub Actions terminou com sucesso nos dois ambientes. O JSON dos artefatos confirma os seguintes testes:
 
-| Teste de recuperação | Ubuntu x64 | Windows x64 |
+| Teste de recuperação/integridade | Ubuntu x64 | Windows x64 |
 |---|---:|---:|
 | Cauda binária truncada detectada | aprovado | aprovado |
 | Corrupção binária detectada por CRC | aprovado | aprovado |
 | Última linha JSONL incompleta detectada | aprovado | aprovado |
+| SQLite: `PRAGMA integrity_check` | aprovado | aprovado |
+| SQLite: truncamento de cópia detectado como corrupção | aprovado | aprovado |
+| SQLite: rollback de transação não confirmada ao fechar conexão | aprovado | aprovado |
+| SQLite: quatro threads/conexões concorrentes, 1.000 registros e sequências únicas | aprovado | aprovado |
 | Recuperação normal dos 20.000 eventos nos três backends | aprovado | aprovado |
 
-Os testes de falha binária e JSONL verificam a preservação do prefixo completo anterior ao dano. **SQLite ainda não possui campanha equivalente de corrupção/interrupção**: sua recuperação neste experimento é validada pela contagem de linhas/eventos, não por injeção de corrupção.
+Os testes são controlados e sintéticos. O truncamento de uma cópia SQLite não simula falha física; fechar conexão com transação aberta não simula crash abrupto ou perda de energia. O teste concorrente cobre múltiplas conexões/threads no mesmo processo, não multiprocesso.
 
 ## 3. Resultados — Linux x64 / GCC 15.2
 
@@ -37,9 +41,9 @@ Carga: 20.000 eventos, lote 100.
 
 | Backend | Bytes/evento | Eventos/s | Append p50 / p95 / p99 (µs) | Lote durável p50 / p95 / p99 (µs) |
 |---|---:|---:|---:|---:|
-| Binário | 52,00 | 384.050 | 0,775 / 0,797 / 1,004 | 171,005 / 194,580 / 232,693 |
-| JSONL | 140,30 | 495.881 | 0,195 / 0,249 / 3,743 | 167,210 / 202,824 / 239,616 |
-| SQLite WAL FULL | 28,672 | 438.119 | 0,352 / 0,428 / 0,815 | 176,553 / 205,797 / 257,990 |
+| Binário | 52,00 | 185.201 | 1,052 / 1,072 / 1,512 | 373,682 / 524,857 / 1.414,571 |
+| JSONL | 140,30 | 195.323 | 0,290 / 0,611 / 13,095 | 403,018 / 612,853 / 947,863 |
+| SQLite WAL FULL | 28,672 | 184.471 | 0,541 / 0,621 / 2,465 | 403,439 / 508,016 / 1.360,720 |
 
 ## 4. Resultados — Windows x64 / MSVC 1952
 
@@ -47,16 +51,16 @@ Carga: 20.000 eventos, lote 100.
 
 | Backend | Bytes/evento | Eventos/s | Append p50 / p95 / p99 (µs) | Lote durável p50 / p95 / p99 (µs) |
 |---|---:|---:|---:|---:|
-| Binário | 52,00 | 29.049 | 0,600 / 0,700 / 3,700 | 3.183,9 / 4.601,5 / 6.549,9 |
-| JSONL | 140,30 | 26.764 | 0,400 / 0,700 / 4,500 | 3.354,5 / 4.898,2 / 7.519,2 |
-| SQLite WAL FULL | 28,672 | 27.154 | 0,300 / 0,400 / 1,200 | 3.398,9 / 5.006,7 / 6.875,1 |
+| Binário | 52,00 | 27.345 | 0,600 / 0,800 / 5,900 | 3.204,1 / 5.041,3 / 7.366,0 |
+| JSONL | 140,30 | 26.916 | 0,400 / 1,000 / 6,800 | 3.348,7 / 5.155,1 / 7.385,6 |
+| SQLite WAL FULL | 28,672 | 25.183 | 0,400 / 0,600 / 1,900 | 3.481,3 / 6.228,8 / 9.890,5 |
 
 Todos os backends recuperaram 20.000 de 20.000 eventos em cada runner. Os números entre Linux e Windows não são comparação controlada de sistemas operacionais: os runners hospedados podem diferir em CPU, armazenamento, filesystem, virtualização, cache e carga concorrente.
 
 ## 5. Interpretação
 
-1. **JSONL liderou throughput no runner Linux**, mas não no Windows. Isso impede uma conclusão simples de que um formato é sempre mais rápido.
-2. **Binário teve o maior throughput no runner Windows** e ficou próximo dos demais no Linux. Seu formato fixo oferece controle e escrita sequencial, mas requer implementação rigorosa de versionamento, recuperação e evolução do schema.
+1. **JSONL liderou throughput no runner Linux**, enquanto o binário liderou no Windows. O resultado reforça que não há um vencedor universal neste experimento.
+2. **Binário ficou muito próximo de SQLite no Linux e liderou no Windows.** Seu formato fixo oferece controle e escrita sequencial, mas requer implementação rigorosa de versionamento, recuperação e evolução do schema.
 3. **SQLite produziu o menor volume de dados por evento** nos dois runners: 28,672 bytes/evento, contra 52 bytes no binário e 140,3 no JSONL. Isso não mede o tamanho da biblioteca, o footprint do processo ou o custo de distribuição.
 4. As latências de append e de sincronização por lote são distribuições separadas. Append não equivale a persistência durável; nenhuma delas é latência end-to-end da API do Runtime.
 5. A sincronização por lote não comprova resistência a perda real de energia, defeito de hardware ou comportamento de todos os dispositivos de armazenamento.
@@ -73,11 +77,11 @@ Todos os backends recuperaram 20.000 de 20.000 eventos em cada runner. Os númer
 Nenhum resultado autoriza declarar que um backend é o melhor para o Runtime em produção. Também não mede impacto sobre a aplicação hospedeira.
 
 
-## 7. Teste concorrente SQLite — em validação
+## 7. Teste concorrente SQLite — aprovado em CI
 
 Foi adicionado um teste de concorrência com quatro threads e quatro conexões SQLite independentes no mesmo processo, WAL, `synchronous=FULL`, transações de 25 registros e 1.000 eventos no total. A verificação exige 1.000 linhas, 1.000 sequências distintas e `PRAGMA integrity_check = ok`.
 
-A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A versão corrigida passou no Ubuntu x64 no run 48799520182; o artefato confirma 1.000 registros, 1.000 sequências únicas e integridade SQLite aprovada. A validação equivalente no Windows ainda está em andamento, portanto a aprovação multiplataforma permanece pendente.
+A primeira execução do CI falhou na compilação porque a função de teste foi definida depois de seu primeiro uso sem declaração antecipada. O código foi corrigido com protótipo e vínculo explícito de `Threads::Threads` no CMake. A versão corrigida passou em Ubuntu x64 e Windows x64 no run 48799520182. Os dois artefatos confirmam 1.000 registros, 1.000 sequências únicas e integridade SQLite aprovada.
 
 Este teste cobre apenas múltiplas threads/conexões no mesmo processo para SQLite. Não valida concorrência multiprocesso, nem gravações concorrentes nos backends binário ou JSONL.
 
@@ -92,4 +96,4 @@ Este teste cobre apenas múltiplas threads/conexões no mesmo processo para SQLi
 
 ## 9. Próxima etapa
 
-A próxima rodada deve priorizar **integridade e recuperação do SQLite**, seguida por concorrência e interrupções controladas. Depois, medir CPU/RAM/footprint e ampliar a matriz para x86 e Windows 7 SP1. A seleção do backend só deve ocorrer após resultados reproduzíveis e critérios de aceitação previamente definidos.
+A próxima rodada deve priorizar **concorrência multiprocesso, escrita concorrente nos formatos binário/JSONL e interrupções controladas**. Depois, medir CPU/RAM/footprint e ampliar a matriz para x86 e Windows 7 SP1. A seleção do backend só deve ocorrer após resultados reproduzíveis e critérios de aceitação previamente definidos.
