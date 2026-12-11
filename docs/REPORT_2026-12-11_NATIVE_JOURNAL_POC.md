@@ -214,3 +214,33 @@ Antes de ampliar a carga ou considerar esse protocolo para o Runtime:
 4. testar timeout de aquisição e garantir que o erro não deixa o journal em estado inconsistente.
 
 **Conclusão:** a escrita multiprocesso binária e JSONL passa no teste básico de quatro processos, 1.000 registros por formato, em Ubuntu x64 e Windows x64. É uma aprovação restrita do POC, não uma decisão de backend nem uma garantia de durabilidade em produção.
+
+
+## 13. Encerramento forçado durante posse do lock — aprovado (run 48819395760)
+
+**Commit testado:** `b1e8a50f4de09932b940f66b80b022447eff4c42`.  
+**CI:** Ubuntu x64/GCC e Windows x64/MSVC — ambos os jobs concluídos com sucesso.  
+**Artefatos:** Ubuntu `16541100237`; Windows `16541045271`.
+
+O teste inicia um processo filho que adquire o lock sidecar do journal e sinaliza que está pronto. O processo pai então encerra o filho abruptamente (`SIGKILL` no Linux; `TerminateProcess` no Windows), aguarda seu término e inicia outro escritor sobre o mesmo journal. O teste exige que o novo escritor consiga adquirir o lock e que o registro gravado seja recuperado integralmente.
+
+Os dois artefatos confirmam os quatro indicadores:
+
+| Verificação | Ubuntu x64 | Windows x64 |
+|---|---:|---:|
+| Binário: encerramento forçado libera lock | aprovado | aprovado |
+| JSONL: encerramento forçado libera lock | aprovado | aprovado |
+| Binário/JSONL: testes multiprocesso anteriores | aprovado | aprovado |
+| JSONL: cauda sem newline detectada | aprovado | aprovado |
+| SQLite: concorrência multiprocesso e integridade | aprovado | aprovado |
+| Recuperação de 20.000 eventos nos três backends | aprovado | aprovado |
+
+Campos confirmados como `true` nos dois artefatos: `binary_forced_termination_releases_lock`, `jsonl_forced_termination_releases_lock`, `binary_multiprocess`, `jsonl_multiprocess`, `jsonl_incomplete_tail_detected`, `concurrent_processes` e `integrity_check`.
+
+### Interpretação e limites
+
+O resultado demonstra que, nestes testes locais de mesmo host, o sistema operacional libera o bloqueio exclusivo quando o processo proprietário é encerrado abruptamente, permitindo que outro processo prossiga. Não demonstra que um lote parcialmente gravado seja atomicamente revertido, nem simula perda de energia, falha física, cache de dispositivo, corrupção em qualquer ponto da sincronização ou filesystem de rede. O protocolo ainda depende de todos os escritores cooperarem com o mesmo arquivo sidecar estável.
+
+### Próxima etapa
+
+Implementar teste de timeout limitado para aquisição do lock, com processo proprietário bloqueando o journal, prazo máximo verificável e limpeza/watchdog para impedir jobs presos. Depois, testar falhas controladas de escrita e sincronização e a preservação/retenção dos eventos pendentes. Nenhum backend foi selecionado.
