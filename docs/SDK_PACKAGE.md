@@ -56,3 +56,16 @@ Ainda não há Supervisor integrado, criptografia, assinatura, Manager, transmis
 ## Compatibilidade
 
 Os binários são específicos de sistema operacional, arquitetura e toolchain. O pacote x64 Windows não pode ser carregado por processo x86. O C ABI reduz acoplamento de compilador, mas não elimina diferenças de CRT, loader e dependências do sistema. O consumidor deve testar no Windows/Linux e na versão mínima de SO que declara suportar.
+
+
+## Validação CI e artefatos — 11/12/2026
+
+O workflow [48836710127](https://github.com/Lvc4br/Diagnostics/actions/runs/48836710127) passou em Windows x64 e Ubuntu x64. Ambos os jobs executaram build, CTest, instalação, smoke test do pacote instalado, Inspector, consumidor CMake externo e CPack.
+
+Os artefatos foram baixados e inspecionados. ZIPs internos:
+- Windows x64: 352.636 bytes; SHA-256 `59b8b148409199fe8c7805a2481f1506f98da8be62bb37e8944a83d5329e2cf1`.
+- Ubuntu x64: 31.433 bytes; SHA-256 `6dc93e8f386015db8b7ae3302f51b3df5e1efa9fa6464f7bff2901ecbdc8681d`.
+
+A DLL Windows mede 248.320 bytes; a biblioteca Linux mede 43.144 bytes. Os hashes dos arquivos de artefato Actions e a lista de conteúdo estão no [relatório completo](REPORT_2026-12-11_SDK_CIO_STATUS.md).
+
+Essa validação cobre os runners atuais de CI. Não declara compatibilidade com Windows 7, x86, todas as versões de Windows Server ou hardware legado. O pacote continua experimental e não inclui Supervisor, IPC autenticado, criptografia, Manager ou política de retenção.
