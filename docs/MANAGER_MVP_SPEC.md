@@ -38,7 +38,7 @@ This is offline file ingestion, not a live Runtime → Supervisor → Manager ne
 ## 6. Project, device and occurrence model (local MVP)
 
 - Projects have a random UUID, unique short key and display label. Example keys may identify CIO, GED or another internal application/project.
-- Devices have a configured random anonymous UUID and are assigned to one active project. The Manager does not derive identity from hardware, hostname, user account or network address.
+- Devices have a configured random anonymous UUID and may be associated with multiple active projects; the same installation identity is not duplicated per project. The Manager does not derive identity from hardware, hostname, user account or network address.
 - Project-associated package ingestion is accepted only when the supplied device UUID is already registered to that project. Unassigned ingestion remains possible for a general inbox.
 - Each validated event becomes an occurrence linked to package, device and optional project. The initial versioned event catalogue maps codes 1–7 to generic lifecycle/operation/warning/error/fatal labels.
 - The support queue sorts by severity-derived priority and event time. Initial states are NEW, ACKNOWLEDGED, IN_PROGRESS and RESOLVED. These are Manager workflow labels only; they do not send commands to or control the host application.
