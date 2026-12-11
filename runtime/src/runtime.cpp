@@ -21,6 +21,7 @@
 #else
   #include <fcntl.h>
   #include <unistd.h>
+  #include <sys/file.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -95,12 +96,58 @@ struct diag_runtime {
     std::deque<DiskEvent> queue;
     fs::path journal;
     std::thread worker;
+#if defined(_WIN32)
+    HANDLE lock_handle = INVALID_HANDLE_VALUE;
+    OVERLAPPED lock_overlapped{};
+#else
+    int lock_fd = -1;
+#endif
     std::uint64_t accepted = 0, persisted = 0;
     std::uint32_t state = DIAG_STATE_NORMAL;
     std::int32_t last_error = DIAG_OK;
     bool stopping = false, worker_done = false, storage_failed = false;
+
+    ~diag_runtime() {
+#if defined(_WIN32)
+        if (lock_handle != INVALID_HANDLE_VALUE) {
+            UnlockFileEx(lock_handle, 0, 1, 0, &lock_overlapped);
+            CloseHandle(lock_handle);
+        }
+#else
+        if (lock_fd >= 0) {
+            flock(lock_fd, LOCK_UN);
+            ::close(lock_fd);
+        }
+#endif
+    }
 };
 namespace {
+bool acquire_journal_lock(diag_runtime* r) {
+    fs::path lock_path = r->journal;
+    lock_path += ".lock";
+#if defined(_WIN32)
+    r->lock_handle = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (r->lock_handle == INVALID_HANDLE_VALUE) return false;
+    if (!LockFileEx(r->lock_handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0, 1, 0, &r->lock_overlapped)) {
+        CloseHandle(r->lock_handle);
+        r->lock_handle = INVALID_HANDLE_VALUE;
+        return false;
+    }
+    return true;
+#else
+    r->lock_fd = ::open(lock_path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (r->lock_fd < 0) return false;
+    if (flock(r->lock_fd, LOCK_EX | LOCK_NB) != 0) {
+        ::close(r->lock_fd);
+        r->lock_fd = -1;
+        return false;
+    }
+    return true;
+#endif
+}
+
 void worker_main(diag_runtime* r) {
     for (;;) {
         DiskEvent event{};
@@ -164,6 +211,7 @@ diag_result DIAG_CALL diag_initialize(const diag_config* config, diag_handle* ou
         if (ec || !fs::is_directory(directory, ec) || ec) return DIAG_E_STORAGE_UNAVAILABLE;
         auto runtime = std::unique_ptr<diag_runtime>(new diag_runtime());
         runtime->journal = directory / "events.bin";
+        if (!acquire_journal_lock(runtime.get())) return DIAG_E_STORAGE_UNAVAILABLE;
         if (fs::exists(runtime->journal, ec) && !ec) {
             const auto bytes = fs::file_size(runtime->journal, ec);
             if (ec || bytes % sizeof(DiskEvent) != 0) return DIAG_E_STORAGE_UNAVAILABLE;
