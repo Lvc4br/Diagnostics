@@ -14,8 +14,10 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#define DIAG_STRINGIZE_INNER(x) #x
+#define DIAG_STRINGIZE(x) DIAG_STRINGIZE_INNER(x)
 #if defined(_MSC_VER)
-#define DIAG_COMPILER_VERSION "MSVC " _CRT_STRINGIZE(_MSC_VER)
+#define DIAG_COMPILER_VERSION "MSVC " DIAG_STRINGIZE(_MSC_VER)
 #else
 #define DIAG_COMPILER_VERSION "Windows C++ compiler"
 #endif
@@ -70,8 +72,8 @@ static std::vector<unsigned char> encode(const Event& e) {
     std::vector<unsigned char> b;
     b.reserve(52);
     b.insert(b.end(), {'D','G','E','1'});
-    b.push_back(0); b.push_back(1); // format version 1
-    b.push_back(0); b.push_back(52); // frame size
+    b.push_back(0); b.push_back(1);
+    b.push_back(0); b.push_back(52);
     put_u64(b, e.sequence);
     put_u64(b, static_cast<std::uint64_t>(e.timestamp_ns));
     put_u32(b, e.event_code); put_u32(b, e.severity);
