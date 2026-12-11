@@ -367,6 +367,8 @@ static bool sqlite_concurrent_writer_test(const fs::path& path, bool& concurrent
     std::atomic<bool> ok{true};
     std::atomic<bool> writers_finished{false};
     std::atomic<bool> reader_ok{true};
+    std::atomic<bool> reader_ready{false};
+    std::atomic<bool> reader_observed_intermediate{false};
     std::thread reader([&]() {
         sqlite3* db = nullptr;
         if (sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK) {
@@ -379,18 +381,22 @@ static bool sqlite_concurrent_writer_test(const fs::path& path, bool& concurrent
             sqlite3_close(db); reader_ok.store(false); return;
         }
         sqlite3_int64 previous = 0;
+        reader_ready.store(true);
         do {
             const int rc = sqlite3_step(query);
             if (rc != SQLITE_ROW) { reader_ok.store(false); break; }
             const sqlite3_int64 current = sqlite3_column_int64(query, 0);
             if (current < previous) { reader_ok.store(false); break; }
+            if (current > 0 && current < writers * events_per_writer)
+                reader_observed_intermediate.store(true);
             previous = current;
             sqlite3_reset(query);
-            std::this_thread::yield();
+            if (!writers_finished.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while (!writers_finished.load());
         sqlite3_finalize(query);
         sqlite3_close(db);
     });
+    while (!reader_ready.load()) std::this_thread::yield();
     std::vector<std::thread> workers;
     for (int writer = 0; writer < writers; ++writer) {
         workers.emplace_back([&, writer]() {
@@ -433,7 +439,7 @@ static bool sqlite_concurrent_writer_test(const fs::path& path, bool& concurrent
     for (auto& worker : workers) worker.join();
     writers_finished.store(true);
     reader.join();
-    concurrent_reader_ok = reader_ok.load();
+    concurrent_reader_ok = reader_ok.load() && reader_observed_intermediate.load();
     if (!ok.load() || !concurrent_reader_ok) return false;
 
     sqlite3* verify = nullptr;
