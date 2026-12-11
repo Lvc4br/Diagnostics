@@ -231,7 +231,7 @@ int wmain(int argc, wchar_t** argv) {
     const fs::path journal_path = directory / L"supervisor-events.bin";
     JournalState journal_state{};
     if (!load_journal_state(journal_path, journal_state)) return 4;
-    HANDLE journal = CreateFileW(journal_path.c_str(), GENERIC_WRITE | FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+    HANDLE journal = CreateFileW(journal_path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
         OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (journal == INVALID_HANDLE_VALUE) return 4;
 
