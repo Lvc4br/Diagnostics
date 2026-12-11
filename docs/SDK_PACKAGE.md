@@ -11,6 +11,7 @@ O pacote foi organizado para que uma aplicação hospedeira possa incorporar o R
 - Export de CMake `Diagnostics::Runtime` para consumidores C/C++.
 - Exemplo C, smoke test e ferramenta de inspeção somente leitura.
 - ZIP portátil gerado pelo CPack/CI.
+- No pacote Windows da próxima rodada: executável independente `diagnostics_supervisor.exe` e documentação da ponte. O Supervisor não existe no pacote Linux desta versão.
 
 O Runtime mantém um journal local, fila limitada, sequência e CRC32. A API separa evento aceito em memória de evento persistido localmente. O Runtime não encerra, reinicia, corrige nem controla a aplicação hospedeira.
 
@@ -45,13 +46,13 @@ A ABI C é o ponto de integração. O wrapper da linguagem deve reproduzir os ta
 
 O Runtime é uma biblioteca carregada pelo processo hospedeiro; não é um serviço Windows, daemon Linux ou agente remoto. Em aplicações servidoras, cada processo/instância deve receber um identificador de aplicação e um diretório de dados próprios. Não compartilhe o mesmo journal entre processos: o Runtime atual aplica lock exclusivo por arquivo e rejeita um segundo escritor.
 
-A implantação em servidores pode usar a mesma ABI, mas a execução como serviço, identidade/ACL de serviço, rotação operacional, Supervisor, IPC autenticado e centralização ainda precisam ser implementados e validados. Não exponha o diretório de diagnóstico como compartilhamento público.
+A implantação em servidores pode usar a mesma ABI, mas cada processo deve ter diretório próprio. O Supervisor atual é um processo separado iniciado pelo integrador; esta versão não instala serviço Windows nem daemon Linux. Execução como serviço, identidade/ACL de serviço, rotação operacional e centralização ainda precisam ser implementados e validados. Não exponha o diretório de diagnóstico como compartilhamento público.
 
 ## Privacidade e limites
 
 O catálogo v1 permite somente eventos estruturados de início, operação, aviso, erro, encerramento e falha fatal. O Runtime atual não coleta mensagens livres, nomes de usuário, nomes de máquina, caminhos de arquivos, conteúdo de documentos ou dados de negócio. CRC32 detecta corrupção acidental, mas não autentica nem impede adulteração deliberada.
 
-Ainda não há Supervisor integrado, criptografia, assinatura, Manager, transmissão, retenção, exclusão autorizada ou validação de energia/queda física. Windows 7, x86 e hardware legado não estão validados. Não classificar o pacote como seguro, universal ou pronto para produção antes dessas validações.
+A ponte experimental Runtime → Supervisor foi implementada no branch: `diag_supervisor_configure` configura o pipe local; o worker encaminha após persistência local e só marca Supervisor NORMAL após ACK válido. O teste ponta a ponta Windows x64 passou no CI. O pacote atualizado com o executável Supervisor e a documentação está em nova validação de instalação/CPack. Ainda não há segredo criptográfico/MAC por sessão, replay durável após reinício, deduplicação persistente, reconciliação, criptografia, assinatura, Manager remoto, transmissão, retenção, exclusão autorizada ou validação de energia/queda física. Windows 7, x86 e hardware legado não estão validados. Não classificar o pacote como seguro, universal ou pronto para produção antes dessas validações.
 
 ## Compatibilidade
 
@@ -91,3 +92,12 @@ Get-FileHash .\diagnostics_runtime.dll -Algorithm SHA256
 ```
 
 O hash esperado é o registrado acima. Não reutilizar esse binário em x86, ARM, Linux ou macOS.
+
+
+## Atualização — Runtime + Supervisor no pacote Windows (11/12/2026)
+
+O Runtime possui agora a API experimental `diag_supervisor_configure`. O integrador inicia o processo `diagnostics_supervisor.exe` com um nome de pipe local e diretório de dados, configura o Runtime com esse pipe e emite eventos. O worker do Runtime persiste localmente primeiro e encaminha a cópia ao Supervisor em segundo plano. `diag_flush` continua confirmando apenas a persistência local; o estado do Supervisor só fica NORMAL após ACK validado.
+
+O teste de integração ponta a ponta passou no Windows x64. O CMake foi atualizado para instalar o Supervisor e seus documentos no pacote Windows; o workflow agora falha se o executável ou documentação não estiverem presentes após `cmake --install`. **Essa nova composição do ZIP ainda aguarda a rodada de CI após a alteração de instalação.** O pacote prerelease antigo `runtime-v0.1.0-experimental-ci2` não contém o Supervisor nem a nova API; não o usar como se fosse o pacote integrado.
+
+O Supervisor continua Windows-only e experimental. A conexão usa sessões curtas por evento, sem replay durável, segredo criptográfico/MAC, anti-replay persistente ou reconciliação de journal. O pacote Linux continua Runtime-only.
