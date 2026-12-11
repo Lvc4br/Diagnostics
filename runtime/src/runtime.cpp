@@ -303,6 +303,9 @@ struct diag_runtime {
     std::uint32_t state = DIAG_STATE_NORMAL;
     std::int32_t last_error = DIAG_OK;
     bool stopping = false, worker_done = false, storage_failed = false;
+#if defined(_WIN32)
+    bool supervisor_configurable = true;
+#endif
 
     ~diag_runtime() {
 #if defined(_WIN32)
@@ -509,7 +512,8 @@ diag_result DIAG_CALL diag_supervisor_configure(diag_handle handle,
         if (pipe_name.rfind(L"\\\\.\\pipe\\Diagnostics.", 0) != 0)
             return DIAG_E_INVALID_ARGUMENT;
         std::lock_guard<std::mutex> lock(handle->mutex);
-        if (handle->accepted != 0 || handle->stopping) return DIAG_E_INVALID_ARGUMENT;
+        if (!handle->supervisor_configurable || handle->stopping || !handle->supervisor_pipe.empty())
+            return DIAG_E_INVALID_ARGUMENT;
         handle->supervisor_pipe = std::move(pipe_name);
         handle->supervisor_acked = 0;
         handle->supervisor_state = DIAG_STATE_DEGRADED;
@@ -542,6 +546,9 @@ diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* even
         record.flags = event->flags; record.duration_ms = event->duration_ms;
         std::memcpy(record.correlation_id, event->correlation_id, DIAG_CORRELATION_ID_SIZE);
         handle->queue.push_back(record);
+#if defined(_WIN32)
+        handle->supervisor_configurable = false;
+#endif
         handle->accepted = record.sequence;
         *out_event_id = record.sequence;
         handle->cv.notify_one();
