@@ -3,14 +3,127 @@
 #include "diagnostics/diagnostics.h"
 #include <windows.h>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <iostream>
+#include <array>
+#include <cstdint>
 
 namespace fs = std::filesystem;
+#pragma pack(push, 1)
+struct JournalFrame {
+    std::uint32_t magic;
+    std::uint16_t version;
+    std::uint16_t type;
+    std::uint32_t size;
+    std::uint8_t instance_id[16];
+    std::uint8_t session_id[16];
+    std::uint64_t sequence;
+    std::uint8_t event_id[16];
+    std::uint64_t timestamp_utc_ms;
+    std::uint32_t event_code;
+    std::uint32_t severity;
+    std::uint32_t operation_code;
+    std::int32_t result_code;
+    std::uint64_t duration_ms;
+    std::uint32_t checksum;
+};
+#pragma pack(pop)
+static_assert(sizeof(JournalFrame) == 104, "journal frame layout mismatch");
+
+struct ChildProcess {
+    PROCESS_INFORMATION info{};
+};
+bool start_supervisor(const std::wstring& executable, const std::wstring& pipe,
+                      const fs::path& directory, ChildProcess& child) {
+    std::wstring command = L"\"" + executable + L"\" \"" + pipe + L"\" \"" +
+        directory.wstring() + L"\" --once";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    return CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
+        CREATE_NO_WINDOW, nullptr, nullptr, &startup, &child.info) != FALSE;
+}
+bool wait_pipe(const std::wstring& pipe, DWORD timeout_ms) {
+    const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+    do {
+        if (WaitNamedPipeW(pipe.c_str(), 50)) return true;
+        Sleep(10);
+    } while (GetTickCount64() < deadline);
+    return false;
+}
+bool wait_child(ChildProcess& child, DWORD timeout_ms) {
+    if (WaitForSingleObject(child.info.hProcess, timeout_ms) != WAIT_OBJECT_0) return false;
+    DWORD code = 99;
+    const bool ok = GetExitCodeProcess(child.info.hProcess, &code) && code == 0;
+    CloseHandle(child.info.hThread);
+    CloseHandle(child.info.hProcess);
+    child.info = {};
+    return ok;
+}
+void stop_child(ChildProcess& child) {
+    if (child.info.hProcess) {
+        TerminateProcess(child.info.hProcess, 90);
+        WaitForSingleObject(child.info.hProcess, 2000);
+        CloseHandle(child.info.hThread);
+        CloseHandle(child.info.hProcess);
+        child.info = {};
+    }
+}
+bool initialize_runtime(const fs::path& runtime_dir, diag_handle& runtime) {
+    const std::string app_id = "runtime-supervisor-replay-smoke";
+    const std::string storage = runtime_dir.u8string();
+    diag_config config{};
+    config.struct_size = sizeof(config);
+    config.abi_version = DIAG_ABI_VERSION_V1;
+    config.application_id = app_id.data();
+    config.application_id_size = static_cast<std::uint32_t>(app_id.size());
+    config.storage_directory = storage.data();
+    config.storage_directory_size = static_cast<std::uint32_t>(storage.size());
+    return diag_initialize(&config, &runtime) == DIAG_OK;
+}
+bool configure_runtime(diag_handle runtime, const std::wstring& pipe) {
+    const std::string pipe_utf8(pipe.begin(), pipe.end());
+    return diag_supervisor_configure(runtime, pipe_utf8.data(),
+        static_cast<std::uint32_t>(pipe_utf8.size())) == DIAG_OK;
+}
+bool emit_and_flush(diag_handle runtime, std::uint32_t event_code) {
+    diag_event event{};
+    event.struct_size = sizeof(event);
+    event.event_code = event_code;
+    event.severity = DIAG_SEVERITY_INFO;
+    std::uint64_t event_id = 0;
+    const auto emitted = diag_emit_event(runtime, &event, &event_id);
+    return emitted == DIAG_S_ACCEPTED && diag_flush(runtime, 5000) == DIAG_OK;
+}
+bool wait_supervisor_normal(diag_handle runtime, DWORD timeout_ms) {
+    const ULONGLONG deadline = GetTickCount64() + timeout_ms;
+    do {
+        diag_status status{};
+        status.struct_size = sizeof(status);
+        if (diag_get_status(runtime, &status) == DIAG_OK &&
+            status.supervisor_state == DIAG_STATE_NORMAL) return true;
+        Sleep(20);
+    } while (GetTickCount64() < deadline);
+    return false;
+}
+bool validate_journal(const fs::path& path) {
+    std::error_code ec;
+    if (!fs::exists(path, ec) || ec || fs::file_size(path, ec) != 2 * sizeof(JournalFrame) || ec)
+        return false;
+    std::ifstream input(path, std::ios::binary);
+    JournalFrame first{}, second{};
+    if (!input.read(reinterpret_cast<char*>(&first), sizeof(first)) ||
+        !input.read(reinterpret_cast<char*>(&second), sizeof(second))) return false;
+    return first.sequence == 1 && second.sequence == 2 &&
+        first.event_code == DIAG_EVENT_APP_START && second.event_code == DIAG_EVENT_OPERATION_START &&
+        std::equal(std::begin(first.instance_id), std::end(first.instance_id), std::begin(second.instance_id)) &&
+        std::equal(std::begin(first.event_id), std::end(first.event_id), std::begin(second.event_id)) == false;
+}
+}
 
 int wmain(int argc, wchar_t** argv) {
     if (argc != 3) return 2;
-    const std::wstring pipe_name = L"\\\\.\\pipe\\Diagnostics.runtime." +
+    const std::wstring pipe_name = L"\\\\.\\pipe\\Diagnostics.replay." +
         std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(GetTickCount64());
     const fs::path root(argv[2]);
     const fs::path runtime_dir = root / L"runtime";
@@ -22,87 +135,57 @@ int wmain(int argc, wchar_t** argv) {
     fs::create_directories(supervisor_dir, ec);
     if (ec) return 3;
 
-    std::wstring command = L"\"" + std::wstring(argv[1]) + L"\" \"" +
-        pipe_name + L"\" \"" + supervisor_dir.wstring() + L"\" --once";
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) {
-        std::wcerr << L"Supervisor launch failed: " << GetLastError() << std::endl;
+    ChildProcess first_supervisor{};
+    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, first_supervisor) ||
+        !wait_pipe(pipe_name, 5000)) {
+        stop_child(first_supervisor);
         return 4;
     }
-
-    bool pipe_ready = false;
-    const ULONGLONG pipe_deadline = GetTickCount64() + 5000;
-    do {
-        if (WaitNamedPipeW(pipe_name.c_str(), 50)) { pipe_ready = true; break; }
-        Sleep(10);
-    } while (GetTickCount64() < pipe_deadline);
-    if (!pipe_ready) {
-        TerminateProcess(process.hProcess, 11);
-        CloseHandle(process.hThread); CloseHandle(process.hProcess);
-        return 5;
-    }
-
-    const std::string app_id = "runtime-supervisor-smoke";
-    const std::string storage = runtime_dir.u8string();
-    diag_config config{};
-    config.struct_size = sizeof(config);
-    config.abi_version = DIAG_ABI_VERSION_V1;
-    config.application_id = app_id.data();
-    config.application_id_size = static_cast<std::uint32_t>(app_id.size());
-    config.storage_directory = storage.data();
-    config.storage_directory_size = static_cast<std::uint32_t>(storage.size());
-
     diag_handle runtime = nullptr;
-    diag_result result = diag_initialize(&config, &runtime);
-    if (result != DIAG_OK) {
-        TerminateProcess(process.hProcess, 10);
-        CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    if (!initialize_runtime(runtime_dir, runtime) || !configure_runtime(runtime, pipe_name) ||
+        !emit_and_flush(runtime, DIAG_EVENT_APP_START) || !wait_supervisor_normal(runtime, 5000) ||
+        !wait_child(first_supervisor, 5000)) {
+        if (runtime) diag_shutdown(&runtime, 5000);
+        stop_child(first_supervisor);
         return 5;
     }
-    const std::string pipe_utf8(pipe_name.begin(), pipe_name.end());
-    result = diag_supervisor_configure(runtime, pipe_utf8.data(),
-        static_cast<std::uint32_t>(pipe_utf8.size()));
-    diag_event event{};
-    event.struct_size = sizeof(event);
-    event.event_code = DIAG_EVENT_APP_START;
-    event.severity = DIAG_SEVERITY_INFO;
-    std::uint64_t event_id = 0;
-    if (result == DIAG_OK)
-        result = diag_emit_event(runtime, &event, &event_id);
-    if (result == DIAG_S_ACCEPTED) result = diag_flush(runtime, 5000);
 
-    bool supervisor_acked = false;
-    if (result == DIAG_OK) {
-        const ULONGLONG deadline = GetTickCount64() + 5000;
-        do {
-            diag_status status{};
-            status.struct_size = sizeof(status);
-            if (diag_get_status(runtime, &status) == DIAG_OK &&
-                status.supervisor_state == DIAG_STATE_NORMAL) {
-                supervisor_acked = true;
-                break;
-            }
-            Sleep(20);
-        } while (GetTickCount64() < deadline);
-    }
-    const diag_result shutdown_result = diag_shutdown(&runtime, 5000);
-    const DWORD waited = WaitForSingleObject(process.hProcess, 5000);
-    DWORD exit_code = 99;
-    GetExitCodeProcess(process.hProcess, &exit_code);
-    CloseHandle(process.hThread); CloseHandle(process.hProcess);
-
-    const fs::path supervisor_journal = supervisor_dir / L"supervisor-events.bin";
-    const auto bytes = fs::exists(supervisor_journal) ? fs::file_size(supervisor_journal) : 0;
-    if (result != DIAG_OK || !supervisor_acked || shutdown_result != DIAG_OK ||
-        waited != WAIT_OBJECT_0 || exit_code != 0 || bytes != 104) {
-        std::wcerr << L"Runtime-Supervisor E2E failed: result=" << result
-                   << L", acked=" << supervisor_acked << L", shutdown=" << shutdown_result
-                   << L", wait=" << waited << L", supervisor_exit=" << exit_code
-                   << L", journal_bytes=" << bytes << std::endl;
+    // Persist a second event while the Supervisor is offline, then close Runtime.
+    if (!emit_and_flush(runtime, DIAG_EVENT_OPERATION_START) ||
+        diag_shutdown(&runtime, 5000) != DIAG_OK) {
+        if (runtime) diag_shutdown(&runtime, 5000);
         return 6;
+    }
+
+    // Restart Runtime and Supervisor. First connection discovers the Supervisor's
+    // durable high-water mark (1); the Runtime then retries event 2.
+    ChildProcess replay_supervisor{};
+    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, replay_supervisor) ||
+        !wait_pipe(pipe_name, 5000) || !initialize_runtime(runtime_dir, runtime) ||
+        !configure_runtime(runtime, pipe_name) || !wait_child(replay_supervisor, 5000)) {
+        if (runtime) diag_shutdown(&runtime, 5000);
+        stop_child(replay_supervisor);
+        return 7;
+    }
+
+    // Give the Runtime worker time to observe the server exit, then start a
+    // fresh Supervisor instance. The still-pending sequence 2 must be replayed.
+    Sleep(1200);
+    ChildProcess final_supervisor{};
+    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, final_supervisor) ||
+        !wait_pipe(pipe_name, 5000) || !wait_child(final_supervisor, 7000) ||
+        !wait_supervisor_normal(runtime, 1000)) {
+        if (runtime) diag_shutdown(&runtime, 5000);
+        stop_child(final_supervisor);
+        return 8;
+    }
+
+    const auto shutdown = diag_shutdown(&runtime, 5000);
+    const bool journal_ok = validate_journal(supervisor_dir / L"supervisor-events.bin");
+    if (shutdown != DIAG_OK || !journal_ok) {
+        std::wcerr << L"Replay smoke failed: shutdown=" << shutdown
+                   << L", journal_valid=" << journal_ok << std::endl;
+        return 9;
     }
     return 0;
 }
