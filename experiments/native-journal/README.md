@@ -55,3 +55,12 @@ This is evidence for SQLite multi-process writers on one CI host, not cross-mach
 A design proposal is recorded in [MULTIPROCESS_FILE_LOCKING_POC.md](../../docs/MULTIPROCESS_FILE_LOCKING_POC.md). It proposes a stable sidecar lock file with `LockFileEx` on Windows and `flock` on Linux, holding the exclusive lock across each batch write and durable sync. It also defines process-exit, timeout, recovery, ordering, and acceptance tests.
 
 This is only a design proposal: no binary/JSONL locking implementation has been validated yet. The lock serializes cooperating writers on one host; it does not establish network-share or cross-machine guarantees. A single-writer Supervisor remains an architectural alternative with different IPC and lifecycle costs.
+
+
+## Binary/JSONL multi-process locking — initial CI pass
+
+CI run 48815952673 passed on Ubuntu x64/GCC and Windows x64/MSVC. Four independent child processes per format wrote 250 records each (1,000 total), in batches of 25. The prototype uses a stable sidecar lock file and holds the exclusive OS lock through batch append and durable sync: `flock` on Linux and `LockFileEx` on Windows.
+
+Both uploaded artifacts report successful binary and JSONL multi-process writing and complete recovery. This is a same-host CI result only; it does not cover network shares, cross-machine coordination, power loss, or every crash point.
+
+**Open test gaps:** forced process termination while holding the lock, a dedicated lock-timeout test, binary truncated-tail recovery after concurrent writes, and rejection of a JSONL final record without a newline. The JSONL validator needs an explicit final-newline check before this recovery behavior can be considered validated. No production backend is selected.
