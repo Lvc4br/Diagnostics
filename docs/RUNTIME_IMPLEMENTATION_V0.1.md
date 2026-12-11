@@ -35,8 +35,8 @@ O workflow `.github/workflows/runtime-poc.yml` executa build e smoke test em Win
 - Não há Supervisor, IPC, cópia independente ou confirmação dupla nesta implementação.
 - Não há Manager, transmissão, criptografia de pacotes, assinatura digital, retenção ou política de exclusão.
 - O catálogo de sete códigos de evento é inicial e ainda precisa ser versionado/revisado; códigos de operação são numéricos limitados a 0–9999, mas o catálogo definitivo de operações ainda não foi aprovado.
-- A implementação atual pressupõe um escritor/handle por diretório de journal. Não usar dois processos/handles apontando para o mesmo arquivo.
-- O smoke test valida rejeição de evento inválido, persistência após reinício e recusa de journal com cauda incompleta sem modificar o arquivo. Ainda não há testes de fila cheia, falha real de disco cheio, perda de energia, x86, Windows 7 ou máquinas antigas da EGT.
+- A implementação atual usa um lock exclusivo lateral (`events.bin.lock`) para permitir somente um processo/handle escritor por diretório; a segunda inicialização deve falhar sem tocar no journal. O lock é liberado no encerramento do Runtime.
+- O smoke test valida rejeição de evento inválido/desconhecido, recusa de segundo escritor, persistência após reinício e recusa de journal com cauda incompleta sem modificar o arquivo. Ainda não há testes de fila cheia, falha real de disco cheio, perda de energia, x86, Windows 7 ou máquinas antigas da EGT.
 - A fila é limitada a 1.024 eventos. O flush persiste eventos aceitos até o watermark capturado no início da chamada.
 - Cada evento é sincronizado individualmente; isso favorece clareza de confirmação, mas pode reduzir throughput. A estratégia de batching será medida antes da versão beta.
 - A persistência do arquivo é sincronizada; a durabilidade da criação do diretório/entrada de diretório e comportamento em todos os filesystems ainda precisam de validação.
