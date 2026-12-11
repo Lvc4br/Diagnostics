@@ -168,7 +168,7 @@ The offline Manager core has been extended beyond package storage:
 
 New/expanded tests cover project/device registration and listing, project-bound ingestion, priority sorting, catalogue labels, occurrence state changes, duplicate-event rollback cleanup and partial-file cleanup after a simulated fsync failure.
 
-The latest Manager CI run [48849066616](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066616) was queued at the time of this update. An earlier six-combination matrix passed for the previous Manager importer revision; it does not cover this latest project/device/queue/CLI expansion. The new matrix must pass all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs before this increment is marked validated. Do not mark this latest repository/queue increment as CI-approved until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs complete successfully.
+The latest Manager CI run [48849066616](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066616) completed **success** in all six combinations: Windows and Ubuntu with Python 3.11, 3.12 and 3.13. This matrix includes the project/device registry, multiple-project association, occurrence priority queue, event catalogue labels, CLI, strict type/UUID validation and ingestion rollback tests. Do not mark this latest repository/queue increment as CI-approved until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs complete successfully.
 
 Still pending: visual Manager UI, branch-like areas (Normal/Backup/Recurring), user roles, audit history for state changes, central multi-installation device registry, retention/restore policy and live authenticated network transport.
 
