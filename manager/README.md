@@ -23,7 +23,7 @@ The Manager never deletes the Runtime's local dossier itself. The host applicati
 
 ## Projects, devices and occurrence queue
 
-The local database has a project registry, a device-to-project registry, a versioned event catalogue and an occurrence queue. Projects use an internal random UUID plus a unique short key (for example `cio` or `ged`). Devices use a configured anonymous UUID and can belong to one active project. Ingestion associated with a project is rejected unless the device is registered there. Occurrences are ordered by severity-derived priority and time; support states are `NEW`, `ACKNOWLEDGED`, `IN_PROGRESS` and `RESOLVED`. Updating an occurrence is administrative metadata only and never controls the host application.
+The local database has a project registry, a device-to-project registry, a versioned event catalogue and an occurrence queue. Projects use an internal random UUID plus a unique short key (for example `cio` or `ged`). Devices use a configured anonymous UUID and can be associated with multiple active projects without duplicating the installation identity. Ingestion associated with a project is rejected unless the device is registered there. Occurrences are ordered by severity-derived priority and time; support states are `NEW`, `ACKNOWLEDGED`, `IN_PROGRESS` and `RESOLVED`. Updating an occurrence is administrative metadata only and never controls the host application.
 
 ## Import Supervisor journal
 
