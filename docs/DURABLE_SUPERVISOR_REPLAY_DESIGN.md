@@ -89,7 +89,7 @@ This increment improves delivery semantics, not full IPC authentication. CRC32 d
 - No locally persisted event is deleted by the replay mechanism.
 - Supervisor journal contains at most one accepted record per Runtime identity and sequence.
 - ACK is emitted only after independent persistence or proven prior persistence.
-- Runtime durable ACK watermark never advances over a gap.
+- Runtime never skips beyond the Supervisor-reported high-water mark; Supervisor never advances its high-water mark over a gap.
 - Restart at every persistence/ACK boundary yields either replay or a verified duplicate ACK, never silent loss.
 - Host event submission remains independent of Supervisor availability.
 - Memory use during replay is bounded independently of total journal length.
