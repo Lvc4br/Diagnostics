@@ -33,6 +33,18 @@ int wmain(int argc, wchar_t** argv) {
         return 4;
     }
 
+    bool pipe_ready = false;
+    const ULONGLONG pipe_deadline = GetTickCount64() + 5000;
+    do {
+        if (WaitNamedPipeW(pipe_name.c_str(), 50)) { pipe_ready = true; break; }
+        Sleep(10);
+    } while (GetTickCount64() < pipe_deadline);
+    if (!pipe_ready) {
+        TerminateProcess(process.hProcess, 11);
+        CloseHandle(process.hThread); CloseHandle(process.hProcess);
+        return 5;
+    }
+
     const std::string app_id = "runtime-supervisor-smoke";
     const std::string storage = runtime_dir.u8string();
     diag_config config{};
