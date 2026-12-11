@@ -505,7 +505,7 @@ diag_result DIAG_CALL diag_supervisor_configure(diag_handle handle,
         const int required = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
             pipe_name_utf8, static_cast<int>(pipe_name_size), nullptr, 0);
         if (required <= 0) return DIAG_E_INVALID_ARGUMENT;
-        std::wstring pipe_name(static_cast<std::size_t>(required), L'\\0');
+        std::wstring pipe_name(static_cast<std::size_t>(required), L'\0');
         if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, pipe_name_utf8,
             static_cast<int>(pipe_name_size), pipe_name.data(), required) != required)
             return DIAG_E_INVALID_ARGUMENT;
