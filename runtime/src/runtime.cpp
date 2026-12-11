@@ -80,7 +80,7 @@ bool sync_file(const fs::path& path) {
 }
 bool validate_event(const diag_event* e) {
     if (!e || e->struct_size < sizeof(diag_event) || e->event_code == 0 ||
-        e->event_code > 9999 || e->severity < DIAG_SEVERITY_INFO ||
+        e->event_code > DIAG_EVENT_FATAL || e->operation_code > 9999 || e->severity < DIAG_SEVERITY_INFO ||
         e->severity > DIAG_SEVERITY_FATAL || (e->flags & ~DIAG_EVENT_FLAG_HAS_CORRELATION))
         return false;
     if (!(e->flags & DIAG_EVENT_FLAG_HAS_CORRELATION))
