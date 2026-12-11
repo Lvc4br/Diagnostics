@@ -55,6 +55,15 @@ typedef int32_t diag_result;
 #define DIAG_SEVERITY_ERROR             UINT32_C(3)
 #define DIAG_SEVERITY_FATAL             UINT32_C(4)
 
+/* Initial allowlisted event catalog; codes are stable within ABI v1. */
+#define DIAG_EVENT_APP_START             UINT32_C(1)
+#define DIAG_EVENT_OPERATION_START       UINT32_C(2)
+#define DIAG_EVENT_OPERATION_COMPLETE    UINT32_C(3)
+#define DIAG_EVENT_WARNING               UINT32_C(4)
+#define DIAG_EVENT_ERROR                 UINT32_C(5)
+#define DIAG_EVENT_APP_SHUTDOWN           UINT32_C(6)
+#define DIAG_EVENT_FATAL                 UINT32_C(7)
+
 #define DIAG_EVENT_FLAG_NONE            UINT32_C(0)
 #define DIAG_EVENT_FLAG_HAS_CORRELATION UINT32_C(1)
 
