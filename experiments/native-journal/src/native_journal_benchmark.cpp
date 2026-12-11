@@ -299,6 +299,8 @@ static bool sqlite_integrity_check(const fs::path& path) {
     return ok;
 }
 
+static bool sqlite_concurrent_writer_test(const fs::path& path);
+
 static bool run_sqlite_self_tests(const fs::path& root, const fs::path& database,
         bool& integrity_ok, bool& corruption_detected, bool& uncommitted_rollback_ok,
         bool& concurrent_writers_ok) {
