@@ -36,6 +36,6 @@ Windows CI uses the runner's vcpkg SQLite package; Ubuntu CI uses the distributi
 - Initial matrix is Linux x64 and Windows x64; x86 and Windows 7 are not covered yet.
 - No power-loss/hardware-failure simulation, multi-process contention, disk-full injection, or broad corruption campaign yet.
 - CRC32 detects accidental corruption; it is not authentication or tamper protection.
-- Built-in fault checks append a truncated binary tail, flip a byte to trigger CRC failure, and append an incomplete JSONL tail. CI requires all three checks to detect damage while retaining the complete preceding records. SQLite is still validated by row count only.
+- Built-in fault checks append a truncated binary tail, flip a byte to trigger CRC failure, and append an incomplete JSONL tail. The latest CI run passed all three checks on Ubuntu x64 and Windows x64, retaining the complete preceding records. SQLite is still validated by row count only.
 - CPU/RAM and executable/dependency footprint are not measured yet. SQLite integrity_check, database corruption injection and transaction-interruption recovery are not yet covered.
 - The benchmark is exploratory. Do not select the Runtime backend or claim production durability from these results.
