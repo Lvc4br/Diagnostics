@@ -47,7 +47,8 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
-- [Relatório do protótipo comparativo do journal — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
+- [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
+- [Relatório do protótipo comparativo do journal nativo C++ — 2026-12-11](docs/REPORT_2026-12-11_NATIVE_JOURNAL_POC.md)
 - [Cabeçalho público C](include/diagnostics/diagnostics.h)
 
 - [Arquitetura do Runtime](docs/RUNTIME.md)
