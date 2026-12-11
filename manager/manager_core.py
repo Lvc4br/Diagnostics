@@ -11,7 +11,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import sqlite3
 import time
 import uuid
@@ -20,7 +19,6 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 MAX_PACKAGE_BYTES = 4 * 1024 * 1024
-ID_RE = re.compile(r"^[a-f0-9-]{36}$")
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 PROJECT_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 OCCURRENCE_STATES = {"NEW", "ACKNOWLEDGED", "IN_PROGRESS", "RESOLVED"}
@@ -40,11 +38,6 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def _fsync_file(path: Path) -> None:
-    with path.open("rb") as stream:
-        os.fsync(stream.fileno())
 
 
 def _canonical_json(value: Any) -> bytes:
