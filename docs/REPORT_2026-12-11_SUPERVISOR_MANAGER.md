@@ -180,4 +180,16 @@ A Windows x64 Runtime package built after the Runtime → Supervisor bridge impl
 - inner CPack ZIP: 356,486 bytes; SHA-256 `b1614405dc909a93fc94eeb178235306d4a93f077c9e72b12f88df133ff6c6b9`;
 - Runtime DLL: 254,976 bytes; SHA-256 `1b57bc359fff110ca9c5c8ddc6632bb9c5738d2320659ca1892e3ba8483e8b9f`.
 
-That inspected artifact contains the new Runtime bridge API but predates the latest CMake install change that adds `diagnostics_supervisor.exe` and bridge documentation to the Windows package. CMake and the Runtime workflow were then updated to install and explicitly verify the Supervisor binary and docs. The new package CI run [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708) has passed Ubuntu x64 build/test/install/consumer/ZIP/upload. On Windows x64, build, CTest (including Runtime → Supervisor E2E), install, and the explicit check for the installed Supervisor executable and documentation have passed; external CMake consumer, CPack ZIP and artifact upload were still in progress at report update. Do not distribute the older inspected ZIP as the complete Runtime+Supervisor bundle; wait for the new Windows package artifact and inspect it.
+That inspected artifact contains the new Runtime bridge API but predates the latest CMake install change that adds `diagnostics_supervisor.exe` and bridge documentation to the Windows package. CMake and the Runtime workflow were then updated to install and explicitly verify the Supervisor binary and docs. The new package CI run [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708) completed **success** on Windows x64 and Ubuntu x64. The Windows job passed build, CTest (including Runtime → Supervisor E2E), installation, explicit checks for the installed Supervisor executable/docs, external CMake consumer, CPack ZIP and artifact upload. Ubuntu passed the portable Runtime build/tests, installation, consumer, ZIP and upload.
+
+
+### Final Windows Runtime + Supervisor package inspection
+
+- Actions artifact: [diagnostics-runtime-beta-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708/artifacts/16557084990), ID `16557084990`, 468,678 bytes.
+- Outer artifact ZIP: SHA-256 `8a0b53eb4df67afe3ed0856afdb83d005f73f0a148715f76f15e99d9e23f4151`.
+- Inner CPack ZIP: 463,? bytes; SHA-256 `cd8b1edb37465b06cb711c4a2b6068c269d6190415e5ad7e4d90a0fd3aa4c6c6`.
+- Contents inspected: Runtime DLL (254,976 bytes), Supervisor EXE (233,984 bytes), Inspector, C example, C ABI header, CMake package metadata and Supervisor/bridge documentation.
+- Runtime DLL SHA-256: `95f8154c490152ae5dd9b691fe51a42efd5e734430aa9a227a7d10d13680f309`.
+- Supervisor EXE SHA-256: `e806367e91d5bc74ecfb36679bdefe2ec898af0c8e84152dcbbf731c0a8295d1`.
+
+The inner package was downloaded, extracted and inspected. It now contains both Runtime and Supervisor. This validates package composition and CI integration, not manual installation on EGT machines or Windows 7/x86 compatibility.
