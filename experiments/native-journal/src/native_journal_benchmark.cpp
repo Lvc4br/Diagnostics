@@ -29,6 +29,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/file.h>
+#include <signal.h>
+#include <sys/wait.h>
 #define DIAG_COMPILER_VERSION __VERSION__
 #endif
 
@@ -417,6 +419,98 @@ static bool launch_file_writer(const std::string& executable, const fs::path& jo
         << "\" " << writer << " " << events << (binary ? " binary" : " jsonl");
     return std::system(cmd.str().c_str()) == 0;
 #endif
+}
+
+
+static bool hold_file_lock_child(const fs::path& lock_path, const fs::path& ready_path) {
+#ifdef _WIN32
+    HANDLE lock_handle = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock_handle == INVALID_HANDLE_VALUE) return false;
+    OVERLAPPED ov{};
+    if (!LockFileEx(lock_handle, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &ov)) {
+        CloseHandle(lock_handle); return false;
+    }
+    { std::ofstream ready(ready_path, std::ios::binary); ready << "locked\n"; ready.flush(); }
+    Sleep(INFINITE);
+    UnlockFileEx(lock_handle, 0, 1, 0, &ov);
+    CloseHandle(lock_handle);
+    return true;
+#else
+    const int fd = ::open(lock_path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (fd < 0 || ::flock(fd, LOCK_EX) != 0) { if (fd >= 0) ::close(fd); return false; }
+    { std::ofstream ready(ready_path, std::ios::binary); ready << "locked\n"; ready.flush(); }
+    for (;;) ::pause();
+    ::flock(fd, LOCK_UN);
+    ::close(fd);
+    return true;
+#endif
+}
+
+static bool terminate_lock_holder(const std::string& executable,
+        const fs::path& lock_path, const fs::path& ready_path) {
+    fs::remove(ready_path);
+#ifdef _WIN32
+    auto quote_arg = [](const std::wstring& value) {
+        std::wstring q = L"\""; std::size_t slashes = 0;
+        for (wchar_t ch : value) {
+            if (ch == L'\\') { ++slashes; continue; }
+            if (ch == L'"') { q.append(slashes * 2 + 1, L'\\'); q.push_back(L'"'); }
+            else { q.append(slashes, L'\\'); q.push_back(ch); }
+            slashes = 0;
+        }
+        q.append(slashes * 2, L'\\'); q.push_back(L'"'); return q;
+    };
+    const std::wstring exe = fs::absolute(fs::path(executable)).wstring();
+    const std::wstring lock = fs::absolute(lock_path).wstring();
+    const std::wstring ready = fs::absolute(ready_path).wstring();
+    std::wstring command = quote_arg(exe) + L" --hold-lock-child " +
+        quote_arg(lock) + L" " + quote_arg(ready);
+    STARTUPINFOW startup{}; startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+            CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) return false;
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (!fs::exists(ready_path) && Clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const bool acquired = fs::exists(ready_path);
+    const bool killed = acquired && TerminateProcess(process.hProcess, 77) != 0;
+    const DWORD wait = WaitForSingleObject(process.hProcess, 10000);
+    DWORD code = STILL_ACTIVE;
+    const bool exited = wait == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &code) && code == 77;
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    return acquired && killed && exited;
+#else
+    const pid_t pid = ::fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        const std::string exe = fs::absolute(fs::path(executable)).string();
+        const std::string lock = fs::absolute(lock_path).string();
+        const std::string ready = fs::absolute(ready_path).string();
+        ::execl(exe.c_str(), exe.c_str(), "--hold-lock-child", lock.c_str(), ready.c_str(), (char*)nullptr);
+        _exit(127);
+    }
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (!fs::exists(ready_path) && Clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const bool acquired = fs::exists(ready_path);
+    const bool killed = acquired && ::kill(pid, SIGKILL) == 0;
+    int status = 0;
+    const bool waited = ::waitpid(pid, &status, 0) == pid;
+    return acquired && killed && waited && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
+#endif
+}
+
+static bool forced_lock_release_test(const fs::path& root, const std::string& executable,
+        bool binary) {
+    const fs::path journal = root / (binary ? "forced-kill.bin" : "forced-kill.jsonl");
+    const fs::path lock_path = journal.string() + ".lock";
+    const fs::path ready_path = root / (binary ? "forced-kill-bin.ready" : "forced-kill-jsonl.ready");
+    fs::remove(journal); fs::remove(lock_path); fs::remove(ready_path);
+    if (!terminate_lock_holder(executable, lock_path, ready_path)) return false;
+    if (!launch_file_writer(executable, journal, 0, 1, binary)) return false;
+    bool complete = false;
+    return validate_locked_file(journal, 1, binary, complete) && complete;
 }
 
 static bool validate_locked_file(const fs::path& journal, int expected,
@@ -825,6 +919,8 @@ int main(int argc, char** argv) {
     if (argc == 6 && std::string(argv[1]) == "--file-writer-child")
         return file_lock_writer_child(argv[2], std::stoi(argv[3]), std::stoi(argv[4]),
             std::string(argv[5]) == "binary") ? 0 : 1;
+    if (argc == 4 && std::string(argv[1]) == "--hold-lock-child")
+        return hold_file_lock_child(argv[2], argv[3]) ? 0 : 1;
     if (argc == 5 && std::string(argv[1]) == "--sqlite-writer-child")
         return sqlite_process_writer_child(argv[2], std::stoi(argv[3]), std::stoi(argv[4])) ? 0 : 1;
     std::uint64_t count = 20000, batch = 100;
@@ -865,6 +961,9 @@ int main(int argc, char** argv) {
     bool sqlite_concurrent_processes_ok = false;
     bool binary_multiprocess_recovery = false, jsonl_multiprocess_recovery = false;
     bool jsonl_multiprocess_incomplete_tail_detected = false;
+    const bool binary_forced_kill_releases_lock = forced_lock_release_test(root, argv[0], true);
+    const bool jsonl_forced_kill_releases_lock = forced_lock_release_test(root, argv[0], false);
+    if (!binary_forced_kill_releases_lock || !jsonl_forced_kill_releases_lock) return 9;
     bool binary_multiprocess_tail_unused = false;
     const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true,
         binary_multiprocess_recovery, binary_multiprocess_tail_unused);
@@ -894,6 +993,8 @@ int main(int argc, char** argv) {
         << ",\"jsonl_multiprocess\":" << (jsonl_multiprocess_ok ? "true" : "false")
         << ",\"jsonl_recovery_complete\":" << (jsonl_multiprocess_recovery ? "true" : "false")
         << ",\"jsonl_incomplete_tail_detected\":" << (jsonl_multiprocess_incomplete_tail_detected ? "true" : "false")
+        << ",\"binary_forced_termination_releases_lock\":" << (binary_forced_kill_releases_lock ? "true" : "false")
+        << ",\"jsonl_forced_termination_releases_lock\":" << (jsonl_forced_kill_releases_lock ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
