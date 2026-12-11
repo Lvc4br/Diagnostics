@@ -170,3 +170,13 @@ New/expanded tests cover project/device registration and listing, project-bound 
 The latest Manager CI runs [48847914695](https://github.com/Lvc4br/Diagnostics/actions/runs/48847914695) and [48847901275](https://github.com/Lvc4br/Diagnostics/actions/runs/48847901275) were queued at the time of this update. Do not mark this latest repository/queue increment as CI-approved until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs complete successfully.
 
 Still pending: visual Manager UI, branch-like areas (Normal/Backup/Recurring), user roles, audit history for state changes, central multi-installation device registry, retention/restore policy and live authenticated network transport.
+
+
+## 11. Portable Windows SDK package with Supervisor companion — packaging CI pending
+
+A Windows x64 Runtime package built after the Runtime → Supervisor bridge implementation passed CI run [48848202051](https://github.com/Lvc4br/Diagnostics/actions/runs/48848202051). The Windows and Ubuntu jobs completed build, tests, install, consumer and ZIP upload; the Windows end-to-end bridge test passed. The generated Windows ZIP was downloaded and inspected:
+- outer Actions artifact ZIP: 353,192 bytes; SHA-256 `ec70b0637b2ea18f51f029cbbcb61c8c7c1e054f8b13dd95ebc78d3ff90797c1`;
+- inner CPack ZIP: 356,486 bytes; SHA-256 `b1614405dc909a93fc94eeb178235306d4a93f077c9e72b12f88df133ff6c6b9`;
+- Runtime DLL: 254,976 bytes; SHA-256 `1b57bc359fff110ca9c5c8ddc6632bb9c5738d2320659ca1892e3ba8483e8b9f`.
+
+That inspected artifact contains the new Runtime bridge API but predates the latest CMake install change that adds `diagnostics_supervisor.exe` and bridge documentation to the Windows package. CMake and the Runtime workflow were then updated to install and explicitly verify the Supervisor binary and docs. The new package CI run [48849066708](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066708) was queued at the time of this report. Do not distribute the older inspected ZIP as the complete Runtime+Supervisor bundle; wait for the new package artifact and inspect it.
