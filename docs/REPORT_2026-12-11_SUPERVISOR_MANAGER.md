@@ -12,7 +12,7 @@ O projeto avançou além do Runtime. Foram adicionados dois componentes separado
 
 **Resultado validado:** o Supervisor compila e passa pelo smoke test de Named Pipe no runner Windows x64; o pacote Runtime continua passando build, instalação, consumidor CMake e empacotamento; o núcleo Manager passa nos testes em Windows e Ubuntu com Python 3.11, 3.12 e 3.13.
 
-O CIO foi corrigido em duas etapas: o arquivo de build agora preserva caminhos com espaços ao chamar o PyInstaller, e a validação do arquivo usa busca literal pela DLL. O novo CI já confirmou que a DLL está dentro do bundle e que os testes do CIO passam. A execução headless do executável empacotado ainda está em andamento na última consulta; não é declarada aprovada neste relatório.
+O CIO foi corrigido em duas etapas: o arquivo de build agora preserva caminhos com espaços ao chamar o PyInstaller, e a validação do arquivo usa busca literal pela DLL. O novo CI já confirmou que a DLL está dentro do bundle e que os testes do CIO passam. A execução headless do executável empacotado ainda não foi aprovada. O primeiro teste do pacote falhou depois de confirmar a DLL dentro do bundle; a captura do código de saída foi corrigida com Start-Process e o tempo de flush do smoke foi ampliado para 5 segundos, ainda com limite. A execução 48844787656 foi cancelada antes de chegar ao smoke após nova alteração; o novo workflow [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e os testes [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) estavam na fila. Não declarar o piloto empacotado concluído até o Inspector validar os dois eventos.
 
 ## 2. Supervisor — implementação realizada
 
@@ -74,7 +74,7 @@ Correções feitas:
 - verificação da DLL usa busca literal por `diagnostics_runtime.dll`, evitando erro de escape na expressão regular;
 - etapa de smoke usa `Start-Process -Wait -PassThru` para capturar o código de saída do executável GUI.
 
-Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559) comprovou que o build gera o CIO.exe e que a DLL aparece no bundle PyInstaller. Os testes automatizados desse commit passaram. A execução headless do CIO.exe falhou no primeiro teste; a captura de exit code foi corrigida e um novo workflow [48844787656](https://github.com/Lvc4br/ponte/actions/runs/48844787656) estava em execução durante a elaboração deste relatório. Portanto, a integração dentro do executável ainda não está fechada.
+Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559) comprovou que o build gera o CIO.exe e que a DLL aparece no bundle PyInstaller. Os testes automatizados desse commit passaram. A execução headless do CIO.exe falhou no primeiro teste; a etapa foi ajustada para capturar o exit code com Start-Process e o shutdown do smoke recebeu timeout limitado de 5 segundos para permitir persistência em storage compartilhado. O workflow [48844787656](https://github.com/Lvc4br/ponte/actions/runs/48844787656) foi cancelado antes da verificação final por uma atualização subsequente; a nova execução [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e os testes [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965) foram enfileirados. Portanto, a integração dentro do executável ainda não está fechada.
 
 ## 5. Estrutura atual no repositório Diagnostics
 
