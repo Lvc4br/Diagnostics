@@ -11,6 +11,7 @@
 #include <cstdint>
 
 namespace fs = std::filesystem;
+namespace {
 #pragma pack(push, 1)
 struct JournalFrame {
     std::uint32_t magic;
