@@ -263,3 +263,12 @@ Foi criada uma proposta de contrato e um cabeçalho público em branch isolada. 
 **Status:** proposta em revisão, não decisão congelada. A ABI C como direção pública permanece aprovada; os nomes, assinaturas, códigos e semânticas específicas da v0.1 dependem de revisão técnica e testes. Não tratar o cabeçalho como API estável até a aprovação formal.
 
 A CI adicionada verifica a compilação do header como C/C++ em GCC/Linux e MSVC/Windows x64. Isso não valida o Runtime, x86, Windows 7, persistência ou comportamento concorrente.
+
+
+## Atualização — semântica de shutdown e journal (propostas v0.1)
+
+Para evitar invalidar o handle enquanto ainda existem eventos não confirmados, a proposta define que diag_shutdown retorna DIAG_E_TIMEOUT mantendo o handle válido em STOPPING, permitindo consulta e nova tentativa; somente DIAG_OK invalida o handle. diag_flush captura um watermark no início da chamada.
+
+O backend de persistência permanece sem decisão final. Binário append-only é candidato recomendado para protótipo; SQLite e JSONL permanecem comparadores. A decisão depende de testes de implementação e medições reproduzíveis. Ver docs/LOCAL_JOURNAL.md.
+
+A CI de cabeçalho passou em Linux/GCC x64 e Windows/MSVC x64 e x86. Isso não comprova DLL funcional, Windows 7 ou durabilidade.
