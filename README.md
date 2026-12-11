@@ -46,6 +46,8 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 ## Documentação
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
+- [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
+- [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
 - [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
 - [Relatório do protótipo comparativo do journal nativo C++ — 2026-12-11](docs/REPORT_2026-12-11_NATIVE_JOURNAL_POC.md)
@@ -67,7 +69,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-Fundação documental e primeira interface pública experimental em preparação. O contrato ABI C v0.1 e o cabeçalho foram adicionados em branch de trabalho, com testes de compilação C/C++ em CI para Linux x64, Windows x64 e Windows x86. O Runtime funcional, Supervisor e Manager ainda não foram implementados; os testes atuais verificam somente compilação/estrutura do cabeçalho, não o comportamento de uma DLL.
+Fundação documental, ABI C experimental e Runtime nativo inicial implementados em branches de trabalho. O Runtime já possui fila limitada, journal local, flush/status/shutdown, Inspector e pacote ZIP/CMake em validação CI Windows x64 e Ubuntu x64. O SDK permite integração por ABI C, mas continua experimental; o Supervisor/IPC, Manager, criptografia, retenção e validação em Windows 7/x86 ainda não estão concluídos. O CIO foi iniciado como primeiro piloto por adaptador opcional `ctypes`; o binário nativo ainda depende da validação e distribuição do pacote.
 
 ## Relatório consolidado
 
