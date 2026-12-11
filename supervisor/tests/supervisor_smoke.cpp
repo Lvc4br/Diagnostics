@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <cstring>
 
 namespace fs = std::filesystem;
 namespace {
@@ -54,7 +55,12 @@ int wmain(int argc, wchar_t** argv) {
     bool ok=exchange(pipe,hello);
     Frame event{}; event.type=3; event.sequence=1; event.event_code=1; event.severity=1;
     event.timestamp_utc_ms=GetTickCount64();
-    for(int i=0;i<16;++i) { event.instance_id[i]=hello.instance_id[i]; event.session_id[i]=hello.session_id[i]; event.event_id[i]=static_cast<std::uint8_t>(i+65); }
+    for(int i=0;i<16;++i) { event.instance_id[i]=hello.instance_id[i]; event.session_id[i]=hello.session_id[i]; }
+    std::memcpy(event.event_id, hello.instance_id, sizeof(event.event_id));
+    std::uint64_t identity_tail = 0;
+    std::memcpy(&identity_tail, hello.instance_id + 8, sizeof(identity_tail));
+    identity_tail ^= event.sequence;
+    std::memcpy(event.event_id + 8, &identity_tail, sizeof(identity_tail));
     finish(event); ok=ok&&exchange(pipe,event);
     CloseHandle(pipe);
     const DWORD waited=WaitForSingleObject(pi.hProcess,5000);
