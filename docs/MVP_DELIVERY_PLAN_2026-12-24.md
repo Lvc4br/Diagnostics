@@ -31,7 +31,7 @@ A beta só será considerada utilizável se:
 - Uma aplicação de exemplo integrar o header e carregar o Runtime sem depender do ambiente de desenvolvimento.
 - O Runtime aceitar apenas eventos da allowlist, sem capturar texto livre, caminhos, documentos, dados de engenharia ou dados pessoais.
 - A emissão de evento não bloquear indefinidamente a aplicação hospedeira.
-- Eventos aceitos forem distinguíveis de eventos gravados, sincronizados e confirmados pelo Supervisor.
+- Eventos aceitos forem distinguíveis de eventos gravados/sincronizados; a confirmação independente do Supervisor será apresentada separadamente e só será exigida quando a integração do Supervisor estiver ativa.
 - Reiniciar a aplicação permitir recuperar os eventos confirmados e identificar cauda/segmento danificado sem sobrescrever evidências.
 - O Supervisor puder ser encerrado inesperadamente sem derrubar a aplicação hospedeira; o estado deve passar a degradado/desconhecido.
 - O Inspector conseguir ler a base local e apresentar falhas e estados sem alterar os dados originais.
@@ -66,10 +66,10 @@ Não remover segurança, privacidade ou integridade apenas para atingir tamanho 
 
 ## 5. Riscos que podem afetar 24/12
 
-- O ABI atual é experimental e os testes atuais validam compilação do header, não uma DLL Runtime real.
-- O benchmark de journal é uma comparação experimental; ainda não é a persistência do Runtime.
+- O ABI permanece experimental. Já existe uma primeira DLL Runtime e aplicação de exemplo; a revisão mais recente ainda está aguardando CI Windows/Ubuntu.
+- O benchmark de journal continua sendo comparação experimental; a persistência inicial do Runtime é um journal binário próprio provisório, ainda sem decisão definitiva de backend.
 - Os testes atuais de rotação usam falhas controladas e filesystem local de CI; não provam perda real de energia, disco cheio, SMB/NFS ou hardware antigo.
-- Supervisor/IPC ainda precisa de implementação e testes ponta a ponta.
+- Supervisor/IPC ainda precisa de implementação e testes ponta a ponta. A beta deve identificar explicitamente quando a proteção independente ainda não estiver disponível.
 - Windows 7, x86 e PCs antigos da EGT ainda precisam de validação específica.
 - A meta de tamanho do Runtime e do pacote deve ser medida com binários reais, não estimada pelo benchmark.
 
@@ -77,8 +77,13 @@ Não remover segurança, privacidade ou integridade apenas para atingir tamanho 
 
 Cada marco será reportado como **implementado**, **CI aprovado**, **artefato inspecionado** ou **testado em máquina real** — sem misturar esses estados. Uma etapa só será considerada concluída quando houver evidência compatível com o critério correspondente.
 
-## 7. Estado inicial em 11/12
+## 7. Estado atualizado em 11/12
 
-- POC nativa de journal: testes automatizados aprovados em Ubuntu x64 e Windows x64 para truncamento exaustivo, locking multiprocesso, recuperação, quarentena e idempotência.
-- Testes de colisão de quarentena e falha na criação do novo segmento: adicionados ao código e aguardando CI.
-- Runtime nativo, Supervisor funcional, Inspector e pacote beta: ainda não entregues.
+- POC nativa de journal: testes automatizados aprovados em Ubuntu x64 e Windows x64 para truncamento exaustivo, locking multiprocesso, recuperação, quarentena, idempotência, colisão e falha na criação do novo segmento.
+- Runtime nativo inicial: implementação criada com ABI C, fila limitada, thread de persistência, journal binário com sequência/timestamp/CRC32, flush, status e recuperação após reinício.
+- Aplicação C de smoke test: cobre inicialização, rejeição de eventos inválidos, emissão, flush, status, shutdown, reabertura e recusa de journal com cauda incompleta sem modificar o arquivo.
+- Uma rodada anterior do Runtime compilou e passou smoke test em Windows x64 e Ubuntu x64. Revisões posteriores adicionaram timestamp, allowlist explícita e Inspector; CI correspondente está pendente.
+- Artefatos da primeira rodada do Runtime: DLL Windows 61.440 bytes e executável C 12.288 bytes; biblioteca Linux 38.712 bytes e exemplo 16.392 bytes. São medidas preliminares daquela revisão, não tamanho final do pacote.
+- Inspector: utilitário CLI somente leitura criado para validar e listar metadados do journal; aguardando CI.
+- Limitações ainda abertas: Runtime não tem Supervisor/IPC, rotação/quarentena integrada, criptografia, Manager, política de retenção nem teste em Windows 7/x86/hardware EGT.
+- Pacote portátil de beta e teste em máquina limpa: ainda não entregues.
