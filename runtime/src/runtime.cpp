@@ -36,7 +36,7 @@ constexpr std::uint32_t kFrameMagic = UINT32_C(0x47445445);
 constexpr std::uint16_t kFrameVersion = 1;
 #if defined(_WIN32)
 constexpr std::uint32_t kSupervisorMagic = UINT32_C(0x47535044);
-constexpr std::uint16_t kSupervisorVersion = 1;
+constexpr std::uint16_t kSupervisorVersion = 2;
 constexpr std::uint16_t kSupervisorHello = 1, kSupervisorHelloAck = 2;
 constexpr std::uint16_t kSupervisorEvent = 3, kSupervisorAck = 4;
 #pragma pack(push, 1)
