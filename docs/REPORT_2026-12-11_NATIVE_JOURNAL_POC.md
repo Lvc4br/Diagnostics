@@ -316,3 +316,54 @@ Uma falha de sincronização não pode ser reportada como persistência confirma
 ### Próxima etapa
 
 Evoluir a abstração de I/O para injetar resultados de escrita curta, erro de escrita e erro de sincronização em pontos definidos; adicionar testes equivalentes para JSONL e interrupção em diferentes posições do lote; depois avaliar disco cheio de forma segura e reproduzível, sem consumir o disco do runner. Em paralelo, especificar como Runtime e Supervisor reconciliam aceito, escrito, sincronizado e confirmado.
+
+
+## 16. Falhas controladas de I/O em JSONL — aprovadas (run 48823652030)
+
+**Commit testado:** `a092fcd8f1e8cc7205991959df45b47ea17fc9ed`.  
+**CI:** Ubuntu x64/GCC 15.2 e Windows x64/MSVC 1952 — ambos os jobs concluídos com sucesso.  
+**Execução:** [GitHub Actions run 48823652030](https://github.com/Lvc4br/Diagnostics/actions/runs/48823652030).  
+**Artefatos:** Ubuntu `16543679356`; Windows `16544480107`.
+
+A revisão ampliou os testes de falha controlada para o formato JSONL, complementando os cenários binários já existentes. Os dois artefatos foram baixados e inspecionados; ambos confirmam os indicadores abaixo como `true`:
+
+| Cenário | Ubuntu x64 | Windows x64 |
+|---|---:|---:|
+| Falha de escrita detectada | aprovado | aprovado |
+| Frame binário parcial: registro anterior recuperado | aprovado | aprovado |
+| Falha de sync binária: sucesso durável não confirmado | aprovado | aprovado |
+| Linha JSONL parcial: linha anterior recuperada e cauda incompleta detectada | aprovado | aprovado |
+| Falha de sync JSONL: sucesso durável não confirmado | aprovado | aprovado |
+| Escrita multiprocesso binária e recuperação completa | aprovado | aprovado |
+| Escrita multiprocesso JSONL e recuperação completa | aprovado | aprovado |
+| Encerramento forçado libera lock binário e JSONL | aprovado | aprovado |
+| Timeout limitado de lock binário e JSONL | aprovado | aprovado |
+| SQLite: integridade, concorrência e rollback | aprovado | aprovado |
+| Recuperação dos 20.000 eventos nos três backends | aprovado | aprovado |
+
+Novos campos verificados nos dois artefatos:
+- `jsonl_partial_record_recovered=true`
+- `jsonl_sync_failure_not_confirmed=true`
+
+### O que foi exercitado no JSONL
+
+1. **Linha parcial:** o teste grava uma linha JSONL completa e apenas 19 bytes da linha seguinte, sem o terminador newline. Ao reabrir, exige recuperação da linha completa anterior e detecção da cauda incompleta.
+2. **Falha de sincronização:** grava uma linha JSONL completa, descarrega o buffer de usuário e injeta falha determinística na etapa de sync. O teste exige que o código não declare sucesso durável, mesmo que a leitura imediata encontre a linha no ambiente de teste.
+
+### Correção de CI durante a implementação
+
+A primeira revisão dos testes JSONL adicionou as asserções do workflow, mas não publicou os dois novos indicadores no JSON de saída. Por isso, a leitura do artefato falhou com chave ausente nos dois sistemas; não foi uma falha observada na lógica de recuperação. O commit `a092fcd` corrigiu a serialização dos indicadores. A execução subsequente passou em ambos os sistemas e os dois artefatos confirmaram os valores esperados.
+
+### Limites
+
+- A linha parcial é uma gravação curta simulada, não uma queda real de energia ou encerramento do processo no meio de uma chamada real do sistema.
+- A falha de sync continua sendo injetada por hook de teste; não é uma falha real retornada pelo sistema operacional.
+- A leitura imediata após falha de sync não prova sobrevivência a perda de energia.
+- A falha de escrita segue sendo abertura/escrita em diretório pai inexistente, não disco cheio.
+- Os resultados são de runners de CI em mesmo host/filesystem local; não cobrem SMB/NFS, múltiplas máquinas, hardware antigo da EGT ou todas as posições possíveis de interrupção.
+
+**Conclusão:** os testes controlados de escrita parcial e sync falho agora cobrem tanto binário quanto JSONL, com aprovação em Ubuntu x64 e Windows x64. Isso melhora a evidência de recuperação básica e de não confirmação indevida de durabilidade. Não demonstra durabilidade contra falha física/energia, não mede impacto sobre a aplicação hospedeira e não seleciona o backend definitivo do Runtime.
+
+### Próxima etapa
+
+Avançar para testes de interrupção em pontos adicionais do lote e validação de recuperação/reconciliação após reinício, mantendo separados os estados aceito, escrito, sincronizado, recuperável e confirmado pelo Supervisor. Depois, ampliar para x86 e Windows 7 SP1, medir CPU/RAM/footprint e validar em hardware representativo dos PCs antigos da EGT.
