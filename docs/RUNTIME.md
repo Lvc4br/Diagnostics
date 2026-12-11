@@ -160,3 +160,16 @@ Foi adicionada uma proposta experimental em docs/ABI_C.md e o cabeçalho include
 A semântica distingue evento aceito em fila de evento persistido. A fila deve ser limitada; chamadas de emissão não fazem I/O síncrono; flush e shutdown têm timeout e não devem ser usados na thread principal/UI. O contrato ainda não está congelado. Persistência durável, política FATAL sob fila cheia, compartilhamento de diretório, catálogo e comportamento degradado ainda exigem decisões e testes.
 
 Foram adicionados smoke tests de compilação do cabeçalho em C e C++ e workflow CI para GCC no Linux e MSVC no Windows. Esses testes não demonstram funcionamento do Runtime, compatibilidade Windows 7, build x86, persistência, concorrência ou segurança. Nenhuma dessas propriedades deve ser declarada comprovada até os testes correspondentes.
+
+
+## Atualização — semântica de flush e encerramento
+
+O contrato experimental foi refinado para evitar perda silenciosa de referência a eventos pendentes: diag_flush captura um watermark no início da chamada e aguarda a persistência dos eventos aceitos até esse ponto. diag_shutdown é serializado pelo integrador; se o flush final atingir timeout, retorna DIAG_E_TIMEOUT, mantém o handle válido em estado STOPPING e permite consulta/repetição. Somente DIAG_OK invalida o handle e o define como NULL. Novas emissões são rejeitadas durante STOPPING.
+
+## Journal local — avaliação inicial
+
+Foi adicionada docs/LOCAL_JOURNAL.md comparando arquivo binário append-only, SQLite e JSONL. A direção binária append-only é apenas recomendação para protótipo; formato e backend não foram escolhidos. A comparação deverá ser validada por implementação equivalente e medições reais, incluindo recuperação após truncamento/corrupção e durabilidade.
+
+## CI ABI
+
+A CI passou para Linux/GCC x64, Windows/MSVC x64 e Windows/MSVC x86. Isso comprova compilação do header de consumidor nos três alvos, não a compatibilidade de uma DLL Runtime, Windows 7 ou persistência real.
