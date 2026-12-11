@@ -46,6 +46,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 ## Documentação
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
+- [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
 - [Cabeçalho público C](include/diagnostics/diagnostics.h)
 
 - [Arquitetura do Runtime](docs/RUNTIME.md)
@@ -64,7 +65,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-Fundação documental e primeira interface pública experimental em preparação. O contrato ABI C v0.1 e o cabeçalho foram adicionados em branch de trabalho, com testes de compilação C/C++ em CI. Runtime funcional, Supervisor e Manager ainda não foram implementados; os testes atuais verificam somente a compilação/estrutura do cabeçalho, não o comportamento de uma DLL.
+Fundação documental e primeira interface pública experimental em preparação. O contrato ABI C v0.1 e o cabeçalho foram adicionados em branch de trabalho, com testes de compilação C/C++ em CI para Linux x64, Windows x64 e Windows x86. O Runtime funcional, Supervisor e Manager ainda não foram implementados; os testes atuais verificam somente compilação/estrutura do cabeçalho, não o comportamento de uma DLL.
 
 ## Relatório consolidado
 
