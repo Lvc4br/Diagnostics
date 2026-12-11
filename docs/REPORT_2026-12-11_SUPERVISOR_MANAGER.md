@@ -82,8 +82,8 @@ Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559)
 |---|---|
 | Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
 | Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
-| Ponte Runtime → Supervisor | Pendente |
-| Manager core offline | Implementado; 6/6 combinações de CI aprovadas |
+| Ponte Runtime → Supervisor | Implementada como MVP experimental; E2E CI Windows x64 aprovado |
+| Manager core offline | Projetos/dispositivos, importação, fila priorizada e CLI; 6/6 combinações de CI aprovadas |
 | Manager remoto/TLS | Pendente |
 | UI administrativa do Manager | Pendente |
 | Dossiê diário/emergência completo | Parcial/documentado; integração pendente |
@@ -103,15 +103,15 @@ Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559)
 
 ## 7. Próximas etapas técnicas
 
-1. Fechar o smoke do CIO.exe empacotado e confirmar dois eventos no journal com o Inspector.
-2. Criar a ponte Runtime → Supervisor com fila assíncrona limitada, reconexão e replay de eventos não confirmados.
-3. Implementar handshake por segredo de sessão, proteção anti-replay, deduplicação persistente e reconciliação dos dois journals.
-4. Adicionar testes de falha: Supervisor ausente, desconexão, disco cheio, gravação/flush falho, evento duplicado, lacuna de sequência e encerramento abrupto.
-5. Evoluir Manager para ingestão segura de pacotes assinados/criptografados, sem abrir listener antes de fechar identidade, chaves e protocolo.
-6. Acrescentar modelo de projetos/dispositivos, fila de ocorrências e classificação por catálogo versionado.
-7. Testar política de backup, restauração e autorização de exclusão com falhas e reinício.
-8. Medir CPU, memória, latência, tamanho e impacto em máquinas representativas da EGT.
-9. Validar Windows 7 SP1 e x86 como gates separados; não assumir compatibilidade.
+1. Implementar replay durável dos eventos locais não confirmados ao Supervisor após reconexão/reinício, com ACK persistente, deduplicação e reconciliação sem perda.
+2. Substituir a autenticação IPC provisória por segredo de sessão, MAC e proteção anti-replay; revisar ACLs e ciclo de vida de chaves.
+3. Criar transporte autenticado e criptografado Manager ← Supervisor/arquivo, com validação de assinatura/manifesto e sem abrir listener até fechar o modelo de identidade.
+4. Desenvolver a interface administrativa do Manager com projetos como repositórios, áreas Normal/Backup/Recorrentes, dispositivos, filtros e fila de prioridade.
+5. Acrescentar trilha de auditoria das mudanças de estado, política de retenção e teste real de restauração; validar autorização de exclusão ponta a ponta.
+6. Completar dossiês diários e de emergência, incluindo contexto permitido antes/durante/depois, sem conteúdo de engenharia ou dados pessoais.
+7. Medir CPU, memória, latência, tamanho e impacto em computadores representativos da EGT.
+8. Validar Windows 7 SP1, x86 e Windows Server como gates separados; não assumir compatibilidade a partir dos runners x64.
+9. Testar manualmente o CIO.exe em estação EGT, incluindo ausência/falha do Runtime e interação normal do aplicativo.
 
 ## 8. Conclusão
 
