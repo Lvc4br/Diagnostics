@@ -90,7 +90,8 @@ static std::vector<unsigned char> encode(const Event& e) {
     return b;
 }
 
-static bool durable_sync(const fs::path& path) {
+static bool durable_sync(const fs::path& path, bool inject_failure = false) {
+    if (inject_failure) return false; // deterministic test hook; never enabled by benchmark callers
 #ifdef _WIN32
     HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -958,6 +959,55 @@ static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
     return truncation_ok && crc_ok && jsonl_tail_ok;
 }
 
+ 
+static bool io_failure_self_tests(const fs::path& root,
+        bool& write_failure_detected, bool& partial_record_recovered,
+        bool& sync_failure_not_confirmed) {
+    // A failed open/write must be reported as failure, never as persisted.
+    const fs::path missing_parent = root / "missing-parent" / "cannot-write.bin";
+    {
+        std::ofstream bad(missing_parent, std::ios::binary | std::ios::trunc);
+        bad.write("x", 1);
+        bad.flush();
+        write_failure_detected = !bad;
+    }
+
+    // Simulate a short write after one complete frame; recovery must retain the
+    // preceding complete record and flag the trailing partial frame.
+    const fs::path partial = root / "fault-partial.bin";
+    const auto first = encode(make_event(1));
+    const auto second = encode(make_event(2));
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(first.data()), static_cast<std::streamsize>(first.size()));
+        out.write(reinterpret_cast<const char*>(second.data()), 17);
+        out.flush();
+        if (!out) return false;
+    }
+    std::uint64_t recovered = 0;
+    bool damaged = false;
+    recover_binary(partial, recovered, damaged);
+    partial_record_recovered = recovered == 1 && damaged;
+
+    // A successful buffered write followed by injected sync failure is not
+    // acknowledged as durable, even if the bytes can be read back immediately.
+    const fs::path sync = root / "fault-sync.bin";
+    bool write_ok = false;
+    {
+        std::ofstream out(sync, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(first.data()), static_cast<std::streamsize>(first.size()));
+        out.flush();
+        write_ok = static_cast<bool>(out);
+    }
+    const bool sync_ok = write_ok && durable_sync(sync, true);
+    recovered = 0; damaged = false;
+    recover_binary(sync, recovered, damaged);
+    sync_failure_not_confirmed = write_ok && !sync_ok && recovered == 1 && !damaged;
+    return write_failure_detected && partial_record_recovered && sync_failure_not_confirmed;
+}
+
 int main(int argc, char** argv) {
     if (argc == 6 && std::string(argv[1]) == "--file-writer-child")
         return file_lock_writer_child(argv[2], std::stoi(argv[3]), std::stoi(argv[4]),
@@ -1010,8 +1060,12 @@ int main(int argc, char** argv) {
         root / "timeout-bin.lock", root / "timeout-bin.ready");
     const bool jsonl_lock_timeout = terminate_lock_holder(argv[0],
         root / "timeout-jsonl.lock", root / "timeout-jsonl.ready");
+    bool write_failure_detected = false, partial_record_recovered = false;
+    bool sync_failure_not_confirmed = false;
+    const bool io_failure_tests = io_failure_self_tests(root, write_failure_detected,
+        partial_record_recovered, sync_failure_not_confirmed);
     if (!binary_forced_kill_releases_lock || !jsonl_forced_kill_releases_lock ||
-        !binary_lock_timeout || !jsonl_lock_timeout) return 9;
+        !binary_lock_timeout || !jsonl_lock_timeout || !io_failure_tests) return 9;
     bool binary_multiprocess_tail_unused = false;
     const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true,
         binary_multiprocess_recovery, binary_multiprocess_tail_unused);
@@ -1045,6 +1099,9 @@ int main(int argc, char** argv) {
         << ",\"jsonl_forced_termination_releases_lock\":" << (jsonl_forced_kill_releases_lock ? "true" : "false")
         << ",\"binary_lock_timeout_bounded\":" << (binary_lock_timeout ? "true" : "false")
         << ",\"jsonl_lock_timeout_bounded\":" << (jsonl_lock_timeout ? "true" : "false")
+        << ",\"write_failure_detected\":" << (write_failure_detected ? "true" : "false")
+        << ",\"partial_record_recovered\":" << (partial_record_recovered ? "true" : "false")
+        << ",\"sync_failure_not_confirmed\":" << (sync_failure_not_confirmed ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
