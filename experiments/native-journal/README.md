@@ -48,3 +48,10 @@ CI run 48810272826 passed on Ubuntu x64 (GCC) and Windows x64 (MSVC). Four indep
 The first Windows attempt failed while launching child processes through `std::system` because of Windows command-line quoting/path handling. The launcher was changed to `CreateProcessW` on Windows; Linux retains its platform-specific launcher. The corrected run passed on both CI platforms.
 
 This is evidence for SQLite multi-process writers on one CI host, not cross-machine/network-share coordination or proof against power loss, hardware failure, disk-full conditions, or all crash points. Binary and JSONL do not yet have a tested multi-process locking protocol. Do not enable multiple writers for those files until an explicit cross-platform coordination design is implemented and tested. This experiment still does not select the Runtime backend.
+
+
+## Next experiment: binary/JSONL multi-process coordination
+
+A design proposal is recorded in [MULTIPROCESS_FILE_LOCKING_POC.md](../../docs/MULTIPROCESS_FILE_LOCKING_POC.md). It proposes a stable sidecar lock file with `LockFileEx` on Windows and `flock` on Linux, holding the exclusive lock across each batch write and durable sync. It also defines process-exit, timeout, recovery, ordering, and acceptance tests.
+
+This is only a design proposal: no binary/JSONL locking implementation has been validated yet. The lock serializes cooperating writers on one host; it does not establish network-share or cross-machine guarantees. A single-writer Supervisor remains an architectural alternative with different IPC and lifecycle costs.
