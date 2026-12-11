@@ -267,6 +267,12 @@ class DiagnosticsManager:
                 db.executemany("""INSERT INTO occurrences VALUES
                     (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", occurrence_rows)
                 db.commit()
+        except sqlite3.IntegrityError as exc:
+            if stored_created:
+                stored.unlink(missing_ok=True)
+            if backup_created:
+                backup.unlink(missing_ok=True)
+            raise ManagerError("package or event identifier already exists") from exc
         except Exception:
             if stored_created:
                 stored.unlink(missing_ok=True)
