@@ -1,6 +1,6 @@
 """Strict importer for the experimental Supervisor binary journal.
 
-The importer accepts only the exact v1 fixed-size EVENT frame emitted by the
+The importer accepts only the exact v2 fixed-size EVENT frame emitted by the
 Windows Supervisor. It does not infer device identity from machine hardware.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 FRAME = struct.Struct("<IHHI16s16sQ16sQIIIiQI")
 MAGIC = 0x47535044
-VERSION = 1
+VERSION = 2
 EVENT_TYPE = 3
 MAX_FRAMES = 10_000
 MAX_BYTES = 4 * 1024 * 1024
@@ -46,6 +46,7 @@ def supervisor_journal_to_dossier(
     seen_events: set[bytes] = set()
     seen_sessions: set[bytes] = set()
     instance_id: bytes | None = None
+    expected_sequence = 1
     for offset in range(0, len(raw), FRAME.size):
         frame_raw = raw[offset : offset + FRAME.size]
         (
@@ -63,12 +64,15 @@ def supervisor_journal_to_dossier(
             instance_id = frame_instance
         elif frame_instance != instance_id:
             raise SupervisorImportError("journal mixes multiple Runtime instances")
-        if session_id in seen_sessions or sequence != 1:
-            raise SupervisorImportError("duplicate session or invalid MVP sequence")
+        if session_id in seen_sessions or sequence != expected_sequence:
+            raise SupervisorImportError("duplicate session or non-contiguous Runtime sequence")
+        if event_id[:8] != frame_instance[:8] or event_id[8:] != struct.pack("<Q", sequence):
+            raise SupervisorImportError("event identity does not match Runtime sequence")
         if event_id in seen_events:
             raise SupervisorImportError("duplicate Supervisor event id")
         seen_sessions.add(session_id)
         seen_events.add(event_id)
+        expected_sequence += 1
         if timestamp_ms <= 0 or event_code not in ALLOWED_EVENT_CODES:
             raise SupervisorImportError("event timestamp or code is not allowlisted")
         if severity not in ALLOWED_SEVERITIES or operation_code > 9999:
