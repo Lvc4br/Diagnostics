@@ -151,3 +151,12 @@ MinGW-w64/GCC, MSVC e Clang/LLVM foram comparados conceitualmente. Nenhum foi es
 Serão avaliados otimização para tamanho, eliminação de código não utilizado, remoção de símbolos de distribuição (mantendo símbolos separados), redução de dependências e controle do runtime C/C++. A comparação deve incluir tamanho instalado e dependências, não apenas o tamanho comprimido do arquivo. Medir também memória, CPU, latência, inicialização e impacto no consumidor.
 
 A não interferência continua sendo objetivo a demonstrar por testes; não se promete impacto zero nem compatibilidade não testada.
+
+
+## Atualização — contrato ABI C v0.1 em preparação
+
+Foi adicionada uma proposta experimental em docs/ABI_C.md e o cabeçalho include/diagnostics/diagnostics.h. A proposta contém consulta de versão, inicialização, emissão de evento, flush limitado, consulta de estado e encerramento. A interface usa handle opaco, estruturas com struct_size, tipos de largura fixa, strings UTF-8 com tamanho explícito e nenhuma exceção C++ atravessando a fronteira.
+
+A semântica distingue evento aceito em fila de evento persistido. A fila deve ser limitada; chamadas de emissão não fazem I/O síncrono; flush e shutdown têm timeout e não devem ser usados na thread principal/UI. O contrato ainda não está congelado. Persistência durável, política FATAL sob fila cheia, compartilhamento de diretório, catálogo e comportamento degradado ainda exigem decisões e testes.
+
+Foram adicionados smoke tests de compilação do cabeçalho em C e C++ e workflow CI para GCC no Linux e MSVC no Windows. Esses testes não demonstram funcionamento do Runtime, compatibilidade Windows 7, build x86, persistência, concorrência ou segurança. Nenhuma dessas propriedades deve ser declarada comprovada até os testes correspondentes.
