@@ -360,11 +360,52 @@ static bool sqlite_multiprocess_writer_test(const fs::path& path,
     std::vector<std::thread> launchers;
     for (int writer = 0; writer < writers; ++writer) {
         launchers.emplace_back([&, writer]() {
+            bool child_ok = false;
+#ifdef _WIN32
+            auto quote_windows_arg = [](const std::wstring& value) {
+                std::wstring quoted = L"\"";
+                std::size_t slashes = 0;
+                for (wchar_t ch : value) {
+                    if (ch == L'\\\\') { ++slashes; continue; }
+                    if (ch == L'\"') {
+                        quoted.append(slashes * 2 + 1, L'\\\\');
+                        quoted.push_back(L'\"');
+                    } else {
+                        quoted.append(slashes, L'\\\\');
+                        quoted.push_back(ch);
+                    }
+                    slashes = 0;
+                }
+                quoted.append(slashes * 2, L'\\\\');
+                quoted.push_back(L'\"');
+                return quoted;
+            };
+            const std::wstring exe = fs::absolute(fs::path(executable)).wstring();
+            const std::wstring db_path = fs::absolute(path).wstring();
+            std::wstring command = quote_windows_arg(exe) +
+                L" --sqlite-writer-child " + quote_windows_arg(db_path) +
+                L" " + std::to_wstring(writer) + L" " +
+                std::to_wstring(events_per_writer);
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            if (CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+                    CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) {
+                const DWORD wait_result = WaitForSingleObject(process.hProcess, 30000);
+                DWORD exit_code = STILL_ACTIVE;
+                const bool got_exit = wait_result == WAIT_OBJECT_0 &&
+                    GetExitCodeProcess(process.hProcess, &exit_code);
+                child_ok = got_exit && exit_code == 0;
+                CloseHandle(process.hThread);
+                CloseHandle(process.hProcess);
+            }
+#else
             std::ostringstream command;
             command << "\"" << executable << "\" --sqlite-writer-child \""
                     << path.string() << "\" " << writer << " " << events_per_writer;
-            const int rc = std::system(command.str().c_str());
-            if (rc != 0) children_ok.store(false);
+            child_ok = std::system(command.str().c_str()) == 0;
+#endif
+            if (!child_ok) children_ok.store(false);
         });
     }
     for (auto& launcher : launchers) launcher.join();
