@@ -1,0 +1,123 @@
+# Relatório de avanço — Supervisor e Manager MVP
+
+**Data:** 11/12/2026  
+**Repositório:** `Lvc4br/Diagnostics`  
+**Branch:** `feature/supervisor-manager-mvp`  
+**PR:** [#6 — Supervisor and Manager MVP prototypes](https://github.com/Lvc4br/Diagnostics/pull/6) — Draft  
+**Base:** `feature/reusable-sdk-package`
+
+## 1. Resumo executivo
+
+O projeto avançou além do Runtime. Foram adicionados dois componentes separados no repositório Diagnostics: um protótipo nativo de Supervisor para Windows e um núcleo offline do Manager. O objetivo desta etapa foi transformar a arquitetura documentada em componentes executáveis e testáveis, sem declarar o produto pronto para produção.
+
+**Resultado validado:** o Supervisor compila e passa pelo smoke test de Named Pipe no runner Windows x64; o pacote Runtime continua passando build, instalação, consumidor CMake e empacotamento; o núcleo Manager passa nos testes em Windows e Ubuntu com Python 3.11, 3.12 e 3.13.
+
+O CIO foi corrigido em duas etapas: o arquivo de build agora preserva caminhos com espaços ao chamar o PyInstaller, e a validação do arquivo usa busca literal pela DLL. O novo CI já confirmou que a DLL está dentro do bundle e que os testes do CIO passam. A execução headless do executável empacotado ainda está em andamento na última consulta; não é declarada aprovada neste relatório.
+
+## 2. Supervisor — implementação realizada
+
+Arquivos principais:
+- `supervisor/src/supervisor.cpp` — processo independente e servidor Named Pipe;
+- `supervisor/tests/supervisor_smoke.cpp` — cliente de teste que inicia o Supervisor e exercita o protocolo;
+- `supervisor/README.md` — limites e instruções;
+- `docs/SUPERVISOR_MVP_SPEC.md` — especificação e estado atualizado.
+
+Comportamento implementado:
+1. Processo independente, sem GUI e sem controlar o processo hospedeiro.
+2. Named Pipe local no namespace Diagnostics; clientes remotos são rejeitados.
+3. DACL restrita ao SID do usuário Windows que executa o Supervisor.
+4. SID do processo cliente comparado ao SID do Supervisor por meio da identidade do processo associado ao pipe.
+5. Frames binários fixos e versionados com IDs de instância/sessão, sequência, ID do evento, códigos allowlisted e CRC32.
+6. Journal separado `supervisor-events.bin`.
+7. ACK emitido somente depois de `WriteFile` e `FlushFileBuffers` retornarem sucesso.
+8. Smoke test realiza HELLO, envia um evento, recebe ACK e confirma a gravação do journal.
+
+### Validação
+
+Workflow [Runtime native POC — run 48845020542](https://github.com/Lvc4br/Diagnostics/actions/runs/48845020542): **success** em Windows x64 e Ubuntu x64. No job Windows, compilação, CTest (incluindo `supervisor_named_pipe_smoke` e `runtime_smoke`), instalação, smoke test do pacote instalado, consumidor CMake externo, ZIP e upload do artefato foram concluídos.
+
+Limites: Runtime ainda não abre conexão com Supervisor. O cliente de smoke simula a futura ponte. A autenticação atual verifica SID do mesmo usuário; ainda não existe handshake criptográfico com segredo fresco por sessão. Não há replay/deduplicação após reinício, quotas, reconciliação entre journals, recuperação de corrupção, testes de queda de energia ou medição de impacto em hardware EGT. CRC32 detecta corrupção acidental, não adulteração maliciosa.
+
+## 3. Manager — núcleo offline implementado
+
+Arquivos principais:
+- `manager/manager_core.py` — validação, armazenamento e autorização;
+- `manager/tests/test_manager_core.py` — testes automatizados;
+- `manager/README.md` — limites do protótipo;
+- `docs/MANAGER_MVP_SPEC.md` — contrato de dados e autorização;
+- `.github/workflows/manager-core.yml` — matriz automatizada.
+
+Comportamento implementado:
+1. Armazenamento local de metadados em SQLite e arquivos de dossiê separados.
+2. Envelope JSON versionado com allowlist estrita e limite de 4 MiB/10.000 eventos.
+3. Rejeição de campos desconhecidos, chaves JSON duplicadas, IDs de evento repetidos, códigos não permitidos e valores inválidos.
+4. Cópia de entrada e backup independentes.
+5. Verificação SHA-256 do pacote, cópia armazenada e backup.
+6. Autorização HMAC-SHA256 individual, vinculada ao ID/hash do pacote, versão do schema, backup ID e estados de validação/backup.
+7. Na verificação do token, o Manager revalida o estado no banco, a cópia recebida e o backup atual.
+8. O Manager nunca exclui arquivos. O chamador só pode considerar a exclusão do pacote exato se o token for válido e a verificação atual passar.
+
+### Validação
+
+Workflow [Manager core tests — run 48845042451](https://github.com/Lvc4br/Diagnostics/actions/runs/48845042451): **success** nas seis combinações de sistema e Python: Windows/Ubuntu × Python 3.11, 3.12 e 3.13. A matriz executa seis casos de teste por combinação, incluindo autorização de pacote, rejeição de campos extras, duplicidade, código não permitido, backup adulterado e chaves JSON duplicadas.
+
+Correções encontradas durante os testes: conexões SQLite precisavam ser explicitamente fechadas para permitir limpeza de diretórios no Windows; isso foi corrigido e a matriz completa passou. Também foram adicionadas verificações para impedir autorização se o backup ou a cópia armazenada tiver sido alterada.
+
+Limites: o Manager ainda é apenas um núcleo local/offline. Não há listener HTTP, TLS, transporte remoto, autenticação multiusuário, RBAC, interface administrativa, repositório visual de projetos/dispositivos, catálogo de classificação, política de retenção, restauração testada ou trilha de auditoria exportável. A chave HMAC local ainda precisa de ACLs e ciclo de vida de produção. HMAC não cifra os dossiês.
+
+## 4. Correções do piloto CIO
+
+Repositório: `Lvc4br/ponte`, branch `feature/cio-diagnostics-pilot`, [PR #17](https://github.com/Lvc4br/ponte/pull/17).
+
+Correções feitas:
+- argumentos `--add-binary` do PyInstaller agora mantêm o caminho entre aspas, inclusive quando contém espaços;
+- verificação da DLL usa busca literal por `diagnostics_runtime.dll`, evitando erro de escape na expressão regular;
+- etapa de smoke usa `Start-Process -Wait -PassThru` para capturar o código de saída do executável GUI.
+
+Workflow [48843692559](https://github.com/Lvc4br/ponte/actions/runs/48843692559) comprovou que o build gera o CIO.exe e que a DLL aparece no bundle PyInstaller. Os testes automatizados desse commit passaram. A execução headless do CIO.exe falhou no primeiro teste; a captura de exit code foi corrigida e um novo workflow [48844787656](https://github.com/Lvc4br/ponte/actions/runs/48844787656) estava em execução durante a elaboração deste relatório. Portanto, a integração dentro do executável ainda não está fechada.
+
+## 5. Estrutura atual no repositório Diagnostics
+
+| Componente | Situação |
+|---|---|
+| Runtime SDK | Experimental; CI aprovado em Windows x64 e Ubuntu x64 |
+| Supervisor Windows | Protótipo de Named Pipe/journal; smoke CI aprovado |
+| Ponte Runtime → Supervisor | Pendente |
+| Manager core offline | Implementado; 6/6 combinações de CI aprovadas |
+| Manager remoto/TLS | Pendente |
+| UI administrativa do Manager | Pendente |
+| Dossiê diário/emergência completo | Parcial/documentado; integração pendente |
+| Criptografia de conteúdo e assinatura | Pendente |
+| Autorização central de exclusão com backup/restore operacional | Protótipo local; integração final pendente |
+| Windows 7, x86 e hardware EGT | Não validados |
+
+## 6. Riscos e decisões que não devem ser confundidos
+
+- Um ACK do Supervisor confirma somente a persistência que o protótipo conseguiu executar no journal local; não significa backup central.
+- O Manager atual gera autorização com chave local. Não representa ainda uma identidade central remota nem substitui o processo de backup corporativo.
+- SHA-256 verifica integridade; HMAC autentica a autorização relativa à chave local; nenhum dos dois cifra o conteúdo.
+- `FlushFileBuffers` é usado como primitiva de persistência, mas não prova sobrevivência a toda falha física, cache de controlador ou perda de energia.
+- A execução em runner Windows x64 não prova compatibilidade com Windows 7, x86, servidores EGT ou computadores antigos.
+- O Diagnostics deve continuar passivo: não reiniciar, corrigir, encerrar ou controlar aplicações.
+- A exclusão local permanece bloqueada sem autorização específica e verificação das cópias centrais.
+
+## 7. Próximas etapas técnicas
+
+1. Fechar o smoke do CIO.exe empacotado e confirmar dois eventos no journal com o Inspector.
+2. Criar a ponte Runtime → Supervisor com fila assíncrona limitada, reconexão e replay de eventos não confirmados.
+3. Implementar handshake por segredo de sessão, proteção anti-replay, deduplicação persistente e reconciliação dos dois journals.
+4. Adicionar testes de falha: Supervisor ausente, desconexão, disco cheio, gravação/flush falho, evento duplicado, lacuna de sequência e encerramento abrupto.
+5. Evoluir Manager para ingestão segura de pacotes assinados/criptografados, sem abrir listener antes de fechar identidade, chaves e protocolo.
+6. Acrescentar modelo de projetos/dispositivos, fila de ocorrências e classificação por catálogo versionado.
+7. Testar política de backup, restauração e autorização de exclusão com falhas e reinício.
+8. Medir CPU, memória, latência, tamanho e impacto em máquinas representativas da EGT.
+9. Validar Windows 7 SP1 e x86 como gates separados; não assumir compatibilidade.
+
+## 8. Conclusão
+
+O Diagnostics já não é apenas Runtime: há um primeiro Supervisor independente funcional em CI e um núcleo Manager offline com validação, backup e autorização verificável. A arquitetura de três componentes começou a se materializar em código, com separação de responsabilidades e testes reproduzíveis.
+
+Ainda não existe fluxo integrado Runtime → Supervisor → Manager. A etapa seguinte deve priorizar a ponte e os controles de segurança/reconciliação antes de ampliar coleta ou transmitir dados. O produto permanece experimental e não deve ser implantado em produção.
+
+**PR de implementação:** [Diagnostics #6](https://github.com/Lvc4br/Diagnostics/pull/6) — Draft, sem merge.  
+**PR do piloto CIO:** [ponte #17](https://github.com/Lvc4br/ponte/pull/17) — Draft, sem merge.
