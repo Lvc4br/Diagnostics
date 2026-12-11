@@ -63,15 +63,6 @@ bool wait_journal_size(const fs::path& path, std::uintmax_t expected, DWORD time
     } while (GetTickCount64() < deadline);
     return false;
 }
-bool wait_child(ChildProcess& child, DWORD timeout_ms) {
-    if (WaitForSingleObject(child.info.hProcess, timeout_ms) != WAIT_OBJECT_0) return false;
-    DWORD code = 99;
-    const bool ok = GetExitCodeProcess(child.info.hProcess, &code) && code == 0;
-    CloseHandle(child.info.hThread);
-    CloseHandle(child.info.hProcess);
-    child.info = {};
-    return ok;
-}
 void stop_child(ChildProcess& child) {
     if (child.info.hProcess) {
         TerminateProcess(child.info.hProcess, 90);
