@@ -70,7 +70,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-O SDK Runtime experimental 0.1.0 foi gerado e passou no CI em Windows x64 e Ubuntu x64: build, CTest, instalação, smoke test instalado, Inspector, consumidor CMake externo e geração dos ZIPs. Os ZIPs foram baixados e inspecionados; os hashes e tamanhos estão no [relatório de estado de 11/12/2026](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md). O CIO possui adaptador opcional `ctypes` no branch piloto; os testes passaram em Windows/Ubuntu com Python 3.11, 3.12 e 3.13. Na última consulta, o build do CIO.exe ainda estava em execução e o teste ponta a ponta com a DLL incorporada permanece pendente. O produto continua experimental; Supervisor/IPC, Manager, criptografia, retenção, Windows 7, x86 e hardware legado não estão concluídos.
+O SDK Runtime experimental 0.1.0 foi gerado e passou no CI em Windows x64 e Ubuntu x64: build, CTest, instalação, smoke test instalado, Inspector, consumidor CMake externo e geração dos ZIPs. Os ZIPs foram baixados e inspecionados; os hashes e tamanhos estão no [relatório de estado de 11/12/2026](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md). O CIO possui adaptador opcional `ctypes` no branch piloto; os testes passaram em Windows/Ubuntu com Python 3.11, 3.12 e 3.13. O CIO.exe foi gerado e publicado como artefato de CI (111.495.036 bytes; SHA-256 `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`), mas esse build ainda não inclui a DLL Diagnostics. O teste ponta a ponta com a DLL incorporada permanece pendente. O produto continua experimental; Supervisor/IPC, Manager, criptografia, retenção, Windows 7, x86 e hardware legado não estão concluídos.
 
 ## Relatório consolidado
 
