@@ -176,7 +176,24 @@ class DiagnosticsManager:
             path = Path(local_package)
             if not path.is_file() or _sha256(path) != claims["package_sha256"]:
                 return False
-            return claims["validation_state"] == "VALIDATED" and claims["backup_state"] == "BACKUP_VERIFIED"
+            with sqlite3.connect(self.db_path) as db:
+                row = db.execute("""SELECT package_sha256, schema_version, backup_id, backup_sha256,
+                    validation_state, backup_state FROM packages WHERE package_id=?""",
+                    (claims["package_id"],)).fetchone()
+            if not row:
+                return False
+            package_hash, schema_version, backup_id, backup_hash, validation, backup_state = row
+            backup_path = self.backups / f"{backup_id}.json"
+            return (
+                package_hash == claims["package_sha256"] and
+                schema_version == claims["schema_version"] and
+                backup_id == claims["backup_id"] and
+                validation == claims["validation_state"] == "VALIDATED" and
+                backup_state == claims["backup_state"] == "BACKUP_VERIFIED" and
+                backup_path.is_file() and
+                hmac.compare_digest(package_hash, _sha256(backup_path)) and
+                hmac.compare_digest(backup_hash, _sha256(backup_path))
+            )
         except (KeyError, TypeError, OSError):
             return False
 
