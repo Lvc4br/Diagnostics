@@ -31,6 +31,20 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Install portable package
         run: cmake --install build --config Release --prefix package-root
+      - name: Test installed package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "package-root/bin/runtime_smoke.exe" "$PWD/package-smoke-data"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "package-root/bin/diag_inspect.exe" "$PWD/package-smoke-data/events.bin"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test installed package (Ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./package-root/bin/runtime_smoke "$PWD/package-smoke-data"
+          ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
       - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
       - name: Upload portable package
