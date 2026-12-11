@@ -38,7 +38,7 @@ add_executable(runtime_smoke examples/runtime_smoke.c)
 target_include_directories(runtime_smoke PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(runtime_smoke PRIVATE diagnostics_runtime)
 if(UNIX)
-  set_target_properties(runtime_smoke PROPERTIES INSTALL_RPATH "$ORIGIN")
+  set_target_properties(runtime_smoke PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
 install(TARGETS diagnostics_runtime
