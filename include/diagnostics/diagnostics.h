@@ -115,7 +115,13 @@ diag_flush(diag_handle handle, uint32_t timeout_ms);
 DIAG_API diag_result DIAG_CALL
 diag_get_status(diag_handle handle, diag_status* out_status);
 
-/* Stops accepting events, attempts bounded flush, and invalidates the handle. */
+/*
+ * Begins shutdown and attempts a bounded final flush.
+ * On DIAG_OK, the handle is invalidated and set to NULL.
+ * On DIAG_E_TIMEOUT, the handle remains valid in STOPPING state so the
+ * caller can query status and retry shutdown; new events are rejected.
+ * The caller must serialize shutdown against all other calls.
+ */
 DIAG_API diag_result DIAG_CALL
 diag_shutdown(diag_handle* handle, uint32_t timeout_ms);
 
