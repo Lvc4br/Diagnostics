@@ -12,7 +12,7 @@ Reports per-event operation latency p50/p95/p99, total throughput, main-file siz
 
 ## Build
 
-Requires CMake 3.20+, C++17, SQLite3. CI uses vcpkg manifest mode.
+Requires CMake 3.20+, C++17, and network access during configure to fetch the pinned SQLite 3.46.1 amalgamation from sqlite.org.
 
 ```sh
 cmake -S experiments/native-journal -B build
