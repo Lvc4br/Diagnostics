@@ -33,6 +33,7 @@ struct DiskEvent {
     std::uint16_t version;
     std::uint16_t size;
     std::uint64_t sequence;
+    std::uint64_t timestamp_utc_ms;
     std::uint32_t event_code;
     std::uint32_t severity;
     std::uint32_t operation_code;
@@ -197,6 +198,9 @@ diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* even
         record.magic = kFrameMagic; record.version = kFrameVersion;
         record.size = static_cast<std::uint16_t>(sizeof(DiskEvent));
         record.sequence = ++handle->accepted;
+        record.timestamp_utc_ms = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count());
         record.event_code = event->event_code; record.severity = event->severity;
         record.operation_code = event->operation_code; record.result_code = event->result_code;
         record.flags = event->flags; record.duration_ms = event->duration_ms;
