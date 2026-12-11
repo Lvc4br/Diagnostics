@@ -5,7 +5,7 @@
 ## O que esta primeira implementação faz
 
 - Implementa as seis funções da ABI C v0.1.
-- Expõe uma biblioteca compartilhada nativa e um exemplo consumidor escrito em C.
+- Expõe uma biblioteca compartilhada nativa, um exemplo consumidor escrito em C e o utilitário `diag_inspect` para leitura local do journal.
 - Valida os tamanhos básicos das estruturas, versão ABI, identificador técnico da aplicação, severidade, flags e catálogo inicial de sete códigos de evento; códigos desconhecidos são rejeitados.
 - Não recebe texto livre nem conteúdo de arquivos/documentos/planilhas.
 - Usa fila limitada em memória e uma thread de persistência separada da thread chamadora.
@@ -15,7 +15,7 @@
 - Reabre o journal existente, verifica todos os registros e recupera a sequência antes de aceitar novos eventos.
 - Interrompe a inicialização se encontrar segmento com tamanho incompleto, sequência inválida ou checksum incorreto; não trunca nem sobrescreve o arquivo danificado.
 
-## Construção
+## Inspeção local\n\nApós compilar, execute `diag_inspect <caminho>/events.bin`. O utilitário é somente leitura: valida enquadramento, sequência e CRC32, lista metadados técnicos permitidos e encerra com erro ao encontrar registro inválido. Não repara nem modifica o arquivo.\n\n## Construção
 
 Na raiz do repositório:
 
