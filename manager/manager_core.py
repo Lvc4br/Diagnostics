@@ -430,7 +430,15 @@ class DiagnosticsManager:
 
     @staticmethod
     def _write_durable(path: Path, raw: bytes) -> None:
-        with path.open("xb") as stream:
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
+        created = False
+        try:
+            stream = path.open("xb")
+            created = True
+            with stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            if created:
+                path.unlink(missing_ok=True)
+            raise
