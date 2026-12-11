@@ -244,3 +244,28 @@ O resultado demonstra que, nestes testes locais de mesmo host, o sistema operaci
 ### Próxima etapa
 
 Implementar teste de timeout limitado para aquisição do lock, com processo proprietário bloqueando o journal, prazo máximo verificável e limpeza/watchdog para impedir jobs presos. Depois, testar falhas controladas de escrita e sincronização e a preservação/retenção dos eventos pendentes. Nenhum backend foi selecionado.
+
+
+## 14. Timeout limitado de aquisição do lock — aprovado (run 48821147812)
+
+**Commit testado:** `54cee96593a72be6bffbede930fb8bbdc488645c`.  
+**CI:** Ubuntu x64/GCC e Windows x64/MSVC — ambos concluídos com sucesso.  
+**Artefatos:** Ubuntu `16542456403`; Windows `16541881870`.
+
+Com um processo filho mantendo o lock exclusivo e sinalizando que está pronto, o processo de teste tenta adquirir o mesmo lock sem bloqueio do sistema operacional, repetindo tentativas até o prazo configurado de 250 ms. A aquisição deve falhar enquanto o proprietário mantiver o lock; a duração medida precisa ficar entre 200 ms e 1.500 ms. Em seguida, o processo proprietário é encerrado e o teste confirma a liberação do lock.
+
+Os dois artefatos confirmam como `true`:
+- `binary_lock_timeout_bounded`
+- `jsonl_lock_timeout_bounded`
+- `binary_forced_termination_releases_lock`
+- `jsonl_forced_termination_releases_lock`
+
+Os testes anteriores de escrita multiprocesso, recuperação e detecção de cauda JSONL incompleta também permaneceram aprovados.
+
+**Interpretação:** a POC demonstra que o caminho de teste não espera indefinidamente e que o lock é liberado após a morte do processo proprietário. A tolerância de medição é ampla para absorver variações de agendamento da CI; isto não é ainda uma especificação de timeout do Runtime em produção. A implementação final deverá definir prazo, política de retry, cancelamento, comportamento de fila e resultado observável sem bloquear a aplicação hospedeira.
+
+**Limites:** mesmo-host, filesystem local e locks cooperativos; não cobre SMB/NFS, perda de energia, atomicidade de lotes parciais nem falhas físicas do dispositivo.
+
+### Próxima etapa
+
+Adicionar falhas de escrita e sincronização controladas por uma camada de I/O injetável de teste, sem encher o disco dos runners. O teste deve distinguir bytes aceitos, bytes gravados, dados sincronizados e dados recuperáveis após reabertura. Não escolher backend com base apenas nesta POC.
