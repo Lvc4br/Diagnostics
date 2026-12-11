@@ -47,6 +47,10 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
 - [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
+- [Especificação MVP do Supervisor](docs/SUPERVISOR_MVP_SPEC.md)
+- [Especificação MVP do Manager](docs/MANAGER_MVP_SPEC.md)
+- [Protótipo do Supervisor (Windows)](supervisor/README.md)
+- [Núcleo offline do Manager](manager/README.md)
 - [Relatório de estado SDK + piloto CIO — 2026-12-11](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md)
 - [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
@@ -70,7 +74,15 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-O SDK Runtime experimental 0.1.0 foi gerado e passou no CI em Windows x64 e Ubuntu x64: build, CTest, instalação, smoke test instalado, Inspector, consumidor CMake externo e geração dos ZIPs. Os ZIPs foram baixados e inspecionados; os hashes e tamanhos estão no [relatório de estado de 11/12/2026](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md). O CIO possui adaptador opcional `ctypes` no branch piloto; os testes passaram em Windows/Ubuntu com Python 3.11, 3.12 e 3.13. O CIO.exe foi gerado e publicado como artefato de CI (111.495.036 bytes; SHA-256 `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`), mas esse build ainda não inclui a DLL Diagnostics. O teste ponta a ponta com a DLL incorporada permanece pendente. O produto continua experimental; Supervisor/IPC, Manager, criptografia, retenção, Windows 7, x86 e hardware legado não estão concluídos.
+O Runtime SDK experimental 0.1.0 foi gerado e validado em CI para Windows x64 e Ubuntu x64. O pacote contém a biblioteca nativa, header C ABI, ferramentas de inspeção e metadados CMake.
+
+O primeiro protótipo independente do Supervisor foi implementado em C++ para Windows x64: Named Pipe local, ACL restrita ao usuário, rejeição de clientes remotos, validação do SID do processo cliente, journal independente e ACK após gravação e FlushFileBuffers. O smoke test de integração do pipe passou no CI Windows; o pacote Runtime continuou passando build, testes, instalação, consumidor CMake e empacotamento.
+
+O núcleo offline do Manager foi implementado em Python standard library/SQLite. Valida dossiês com allowlist estrita, rejeita campos extras e IDs duplicados, armazena o pacote, gera backup independente, verifica SHA-256 e emite autorização HMAC por pacote. Os testes passaram em Windows e Ubuntu com Python 3.11, 3.12 e 3.13 (6 combinações).
+
+**Limites atuais:** Runtime ainda não se conecta ao Supervisor; o Supervisor ainda não possui handshake criptográfico por segredo de sessão, replay/deduplicação após reinício, quotas ou reconciliação completa. Manager ainda não possui listener remoto/TLS, interface administrativa, multiusuário, política de retenção ou teste de restauração. Windows 7, x86 e hardware EGT permanecem sem validação. Os componentes são experimentais e não estão prontos para produção.
+
+O CIO continua em piloto separado. A DLL agora aparece no bundle PyInstaller e o workflow avançou até executar o CIO.exe empacotado; o resultado final desse smoke test ainda está pendente na última consulta.
 
 ## Relatório consolidado
 
