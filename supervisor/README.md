@@ -5,7 +5,7 @@ This is the first independent-process Supervisor transport prototype. It is inte
 ## Current behavior
 - Windows named pipe, rejects remote clients;
 - pipe DACL grants access only to the current Windows user SID;
-- verifies the connected client SID by impersonating the pipe client;
+- verifies the connected client process SID against the Supervisor's Windows token;
 - accepts a versioned fixed-size HELLO followed by allowlisted EVENT frames;
 - validates lengths, IDs, sequence, event code, severity and CRC32;
 - appends the complete event frame to a separate journal;
