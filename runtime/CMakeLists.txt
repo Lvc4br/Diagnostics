@@ -14,6 +14,7 @@ include(CMakePackageConfigHelpers)
 
 add_library(diagnostics_runtime SHARED src/runtime.cpp)
 add_library(Diagnostics::Runtime ALIAS diagnostics_runtime)
+set_target_properties(diagnostics_runtime PROPERTIES EXPORT_NAME Runtime)
 target_include_directories(diagnostics_runtime
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
