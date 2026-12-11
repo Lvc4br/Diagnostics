@@ -6,7 +6,7 @@
 
 - Implementa as seis funções da ABI C v0.1.
 - Expõe uma biblioteca compartilhada nativa e um exemplo consumidor escrito em C.
-- Valida os tamanhos básicos das estruturas, versão ABI, identificador técnico da aplicação, severidade e flags.
+- Valida os tamanhos básicos das estruturas, versão ABI, identificador técnico da aplicação, severidade, flags e catálogo inicial de sete códigos de evento; códigos desconhecidos são rejeitados.
 - Não recebe texto livre nem conteúdo de arquivos/documentos/planilhas.
 - Usa fila limitada em memória e uma thread de persistência separada da thread chamadora.
 - Grava registros binários fixos com sequência, timestamp UTC em milissegundos e CRC32 para detectar corrupção acidental.
@@ -34,7 +34,7 @@ O workflow `.github/workflows/runtime-poc.yml` executa build e smoke test em Win
 - Não há rotação/quarentena integrada ao Runtime ainda. A recuperação atual valida e recusa abrir journal danificado; preserva o arquivo, mas exige ferramenta/procedimento posterior para recuperação.
 - Não há Supervisor, IPC, cópia independente ou confirmação dupla nesta implementação.
 - Não há Manager, transmissão, criptografia de pacotes, assinatura digital, retenção ou política de exclusão.
-- Não há catálogo definitivo de códigos de evento/operação; a validação de faixa é provisória.
+- O catálogo de sete códigos de evento é inicial e ainda precisa ser versionado/revisado; códigos de operação são numéricos limitados a 0–9999, mas o catálogo definitivo de operações ainda não foi aprovado.
 - A implementação atual pressupõe um escritor/handle por diretório de journal. Não usar dois processos/handles apontando para o mesmo arquivo.
 - O smoke test valida rejeição de evento inválido, persistência após reinício e recusa de journal com cauda incompleta sem modificar o arquivo. Ainda não há testes de fila cheia, falha real de disco cheio, perda de energia, x86, Windows 7 ou máquinas antigas da EGT.
 - A fila é limitada a 1.024 eventos. O flush persiste eventos aceitos até o watermark capturado no início da chamada.
