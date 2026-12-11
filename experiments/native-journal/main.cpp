@@ -63,7 +63,7 @@ static void set_percentiles(Result& r,std::vector<double>&& v){auto p=percentile
 
 static Result run_binary(const fs::path& path,std::size_t count,std::size_t batch) {
     Result r; r.backend="binary_append_only"; std::ofstream out(path,std::ios::binary|std::ios::trunc);
-    const char magic[8]={'D','G','J','N','L','0','1','\\0'}; out.write(magic,8);
+    const char magic[8]={'D','G','J','N','L','0','1','\0'}; out.write(magic,8);
     std::vector<double> latency; latency.reserve(count); const auto start=Clock::now();
     for(std::size_t i=0;i<count;++i){
         Event e{i+1,now_ns(),(i%97)+1,1001,2001,static_cast<std::uint32_t>(i%4),1250,2,0};
@@ -82,9 +82,9 @@ static Result run_jsonl(const fs::path& path,std::size_t count,std::size_t batch
     Result r;r.backend="jsonl";std::ofstream out(path,std::ios::binary|std::ios::trunc);
     std::vector<double> latency;latency.reserve(count);const auto start=Clock::now();
     for(std::size_t i=0;i<count;++i){const auto t=Clock::now();
-        out<<"{\\"seq\\":"<<(i+1)<<",\\"ts\\":"<<now_ns()<<",\\"corr\\":"<<((i%97)+1)
-           <<",\\"event\\":1001,\\"op\\":2001,\\"result\\":"<<(i%4)
-           <<",\\"duration_us\\":1250,\\"severity\\":2}\\n";
+        out<<"{\"seq\":"<<(i+1)<<",\"ts\":"<<now_ns()<<",\"corr\":"<<((i%97)+1)
+           <<",\"event\":1001,\"op\":2001,\"result\":"<<(i%4)
+           <<",\"duration_us\":1250,\"severity\":2}\n";
         latency.push_back(std::chrono::duration<double,std::micro>(Clock::now()-t).count());
         if((i+1)%batch==0)out.flush();if(!out)break;
     }
@@ -121,14 +121,14 @@ int main(int argc,char** argv){
     std::size_t count=10000,batch=100;
     for(int i=1;i<argc;++i){if(std::string(argv[i])=="--events"&&i+1<argc)count=std::strtoull(argv[++i],nullptr,10);
         else if(std::string(argv[i])=="--batch"&&i+1<argc)batch=std::strtoull(argv[++i],nullptr,10);}
-    if(!count||!batch){std::cerr<<"events and batch must be positive\\n";return 2;}
+    if(!count||!batch){std::cerr<<"events and batch must be positive\n";return 2;}
     const fs::path dir="native-journal-output";fs::create_directories(dir);
     try{
         const std::array<Result,3> rs={run_binary(dir/"events.bin",count,batch),run_jsonl(dir/"events.jsonl",count,batch),run_sqlite(dir/"events.sqlite",count,batch)};
-        std::cout<<"backend,events,recovered,bytes,seconds,events_per_second,p50_us,p95_us,p99_us,durable_sync_ok\\n";
+        std::cout<<"backend,events,recovered,bytes,seconds,events_per_second,p50_us,p95_us,p99_us,durable_sync_ok\n";
         for(const auto& r:rs){const double rate=r.seconds>0?r.events/r.seconds:0;
-            std::cout<<r.backend<<","<<r.events<<","<<r.recovered<<","<<r.bytes<<","<<r.seconds<<","<<rate<<","<<r.p50<<","<<r.p95<<","<<r.p99<<","<<(r.sync_ok?"true":"false")<<"\\n";
+            std::cout<<r.backend<<","<<r.events<<","<<r.recovered<<","<<r.bytes<<","<<r.seconds<<","<<rate<<","<<r.p50<<","<<r.p95<<","<<r.p99<<","<<(r.sync_ok?"true":"false")<<"\n";
             if(r.recovered!=count||!r.sync_ok)return 3;}
-    }catch(const std::exception& e){std::cerr<<"benchmark error: "<<e.what()<<"\\n";return 4;}
+    }catch(const std::exception& e){std::cerr<<"benchmark error: "<<e.what()<<"\n";return 4;}
     return 0;
 }
