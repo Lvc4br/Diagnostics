@@ -193,3 +193,32 @@ That inspected artifact contains the new Runtime bridge API but predates the lat
 - Supervisor EXE SHA-256: `e806367e91d5bc74ecfb36679bdefe2ec898af0c8e84152dcbbf731c0a8295d1`.
 
 The inner package was downloaded, extracted and inspected. It now contains both Runtime and Supervisor. This validates package composition and CI integration, not manual installation on EGT machines or Windows 7/x86 compatibility.
+
+
+## 12. Durable Runtime → Supervisor replay — protocol v2 implementation in progress
+
+The previous bridge sent only newly emitted events and created a new random Runtime identity on every process start. That was insufficient for restart recovery. This increment changes the wire protocol and persistence behavior:
+
+- Runtime stores a random 128-bit installation identity in `runtime-instance.bin`, created once and reused after process restart. Invalid/truncated identity files fail closed; identity is not derived from hardware, user, hostname or network.
+- The persistent sequence in the Runtime journal is now the IPC sequence. Event identity is stable for the installation/sequence pair.
+- Protocol version was bumped from v1 to v2. HELLO_ACK returns the Supervisor journal's durable high-water sequence.
+- Supervisor scans its existing journal at startup, validates frame version/CRC, one Runtime identity and contiguous sequences, and reconstructs the high-water mark. It rejects gaps and can re-ACK an identical duplicate of its latest committed sequence without appending another copy.
+- Runtime worker streams local journal events one at a time after the Supervisor-reported high-water mark. It does not load the full history into memory. Supervisor outage leaves local events intact; retries use bounded one-second backoff. Host event submission does not perform IPC.
+- Manager's offline importer was upgraded to protocol v2, requiring contiguous sequences and stable event identities.
+- The end-to-end smoke test now covers an event confirmed by Supervisor, a second event persisted while Supervisor is offline, Runtime shutdown/reopen, Supervisor restart and replay of the pending event. It verifies the Supervisor journal has exactly two ordered records.
+
+### CI status for this increment
+
+- Ubuntu Runtime build, tests, install, external CMake consumer and ZIP passed in [run 48852198574](https://github.com/Lvc4br/Diagnostics/actions/runs/48852198574).
+- Windows x64 job in that run was still configuring at report update. Earlier Windows build attempts exposed missing `<fstream>` and malformed test-source newline escaping; both were corrected. Do not mark the Windows replay E2E validated until the latest Windows CTest passes.
+- Manager v2 importer test matrix is queued/in progress; do not mark the new importer revision validated until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs pass.
+- Protocol and acceptance design: [durable replay design](DURABLE_SUPERVISOR_REPLAY_DESIGN.md).
+
+### Remaining limitations
+
+- Supervisor high-water mark is authoritative; Runtime does not maintain a separate durable ACK watermark. If Supervisor is unavailable, Runtime retains all local events and waits for a later HELLO handshake.
+- Current duplicate verification covers the latest committed sequence only. General historical deduplication index and multi-Runtime Supervisor journal multiplexing are not implemented.
+- IPC still relies on same-user SID checks and CRC32; no cryptographic session secret, MAC, AEAD or cryptographic anti-replay.
+- Supervisor journal corruption/truncated tail fails closed; automatic quarantine/recovery is not yet integrated.
+- Existing v1 Supervisor journals are not silently migrated to v2. Preserve them and use a fresh versioned journal or a separately reviewed migration.
+- Windows 7, x86, Windows Server and EGT hardware remain unvalidated.
