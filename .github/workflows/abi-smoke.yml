@@ -30,6 +30,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Configure MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: Compile C header consumer (MSVC x64)
         shell: cmd
         run: cl /nologo /std:c11 /W4 /WX /c tests\abi\header_smoke.c /Fo:abi-c.obj
