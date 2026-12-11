@@ -38,4 +38,6 @@ jobs:
             build/**/libdiagnostics_runtime.so
             build/**/runtime_smoke.exe
             build/**/runtime_smoke
+            build/**/diag_inspect.exe
+            build/**/diag_inspect
           if-no-files-found: warn
