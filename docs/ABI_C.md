@@ -23,11 +23,16 @@ diag_flush foi incluída porque sem ela o integrador não teria meio explícito 
 
 ## 3. Concorrência
 
-- Chamadas no mesmo handle devem ser thread-safe, exceto diag_shutdown, que exige coordenação do integrador.
-- O integrador impede novas chamadas no handle durante e depois de diag_shutdown.
+- diag_get_abi_version não depende de handle.
+- diag_initialize deve ser chamado antes de publicar o handle para outras threads.
+- diag_emit_event, diag_flush e diag_get_status no mesmo handle devem ser thread-safe.
+- O integrador deve serializar diag_shutdown contra todas as demais chamadas e impedir que novas chamadas comecem durante o encerramento.
+- Não é permitido usar o handle depois que diag_shutdown retornar DIAG_OK.
+- Se diag_shutdown retornar DIAG_E_TIMEOUT, o handle permanece válido em estado STOPPING; o integrador pode consultar status e tentar diag_shutdown novamente. Novos eventos são rejeitados nesse estado.
 - diag_emit_event valida, copia e enfileira em tempo limitado; não faz escrita síncrona em disco.
 - Filas são limitadas. Sem capacidade, retorna DIAG_E_QUEUE_FULL; nunca cresce sem limite.
 - Não há ordenação total entre threads concorrentes. Runtime atribui IDs/sequência na ordem de aceitação.
+- diag_flush captura um watermark dos eventos aceitos no início da chamada e aguarda a persistência até esse watermark; eventos aceitos depois podem permanecer pendentes.
 - diag_flush e diag_shutdown não devem ser chamados na thread de interface do PySide6.
 - A implementação documentará estados transitórios observáveis por diag_get_status.
 
