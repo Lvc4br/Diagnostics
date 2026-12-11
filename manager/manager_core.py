@@ -48,6 +48,15 @@ def _canonical_json(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ManagerError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
 def validate_dossier(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or set(data) != {
         "schema_version", "package_id", "device_id", "created_utc", "protection_state", "events"
@@ -127,7 +136,7 @@ class DiagnosticsManager:
             raise ManagerError("package size outside allowed limit")
         raw = source.read_bytes()
         try:
-            dossier = validate_dossier(json.loads(raw.decode("utf-8")))
+            dossier = validate_dossier(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ManagerError("package is not valid UTF-8 JSON") from exc
         package_id = dossier["package_id"]
