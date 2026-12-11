@@ -8,7 +8,7 @@ Native C++17 experiment only. It does not choose the Runtime's predominant langu
 - JSONL: same logical fields, one JSON object per line.
 - SQLite: prepared statement, WAL mode, `synchronous=FULL`, transaction per batch.
 
-Reports per-event operation latency p50/p95/p99, total throughput, main-file size, recovered record count, and success of the final OS durability primitive. Per-event latency excludes batch commit/sync cost; throughput includes workload and final sync. Interpret separately.
+Reports per-event operation latency p50/p95/p99, total throughput, main-file size, recovered record count, and success of OS durability synchronization. Binary and JSONL flush and call fsync/FlushFileBuffers at each batch boundary; SQLite commits each batch with WAL + synchronous=FULL. Per-event latency excludes batch commit/sync cost; throughput includes all batch syncs and final sync. Interpret separately.
 
 ## Build
 
