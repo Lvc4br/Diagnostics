@@ -136,7 +136,7 @@ static std::string result_json(const std::string& name, std::uint64_t count,
     return s.str();
 }
 
-static bool recover_binary(const fs::path& path, std::uint64_t& count, bool& damaged) {
+static bool recover_binary(const fs::path& path, std::uint64_t& count, bool& damaged, std::uint64_t first_sequence = 1) {
     std::ifstream in(path, std::ios::binary);
     count = 0; damaged = false;
     std::vector<unsigned char> b(52);
@@ -149,7 +149,7 @@ static bool recover_binary(const fs::path& path, std::uint64_t& count, bool& dam
             damaged = true; break;
         }
         if (get_u32(b.data() + 48) != crc32(b.data(), 48) ||
-            get_u64(b.data() + 8) != count + 1) {
+            get_u64(b.data() + 8) != first_sequence + count) {
             damaged = true; break;
         }
         ++count;
@@ -165,7 +165,7 @@ static std::string json_event(const Event& e) {
         ",\"result_code\":" + std::to_string(e.result_code) +
         ",\"duration_ms\":" + std::to_string(e.duration_ms) + "}\n";
 }
-static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& damaged) {
+static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& damaged, std::uint64_t first_sequence = 1) {
     std::ifstream in(path, std::ios::binary);
     recovered = 0; damaged = false;
     std::string line;
@@ -176,7 +176,7 @@ static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& 
         if (pos == std::string::npos) { damaged = true; break; }
         const auto begin = pos + key.size();
         const auto end = line.find(',', begin);
-        if (end == std::string::npos || std::stoull(line.substr(begin, end - begin)) != recovered + 1) {
+        if (end == std::string::npos || std::stoull(line.substr(begin, end - begin)) != first_sequence + recovered) {
             damaged = true; break;
         }
         ++recovered;
@@ -1001,6 +1001,78 @@ static bool exhaustive_truncation_self_tests(const fs::path& root,
 }
 
 
+
+static bool segment_rotation_self_tests(const fs::path& root,
+        bool& binary_quarantine_ok, bool& binary_resume_ok,
+        bool& jsonl_quarantine_ok, bool& jsonl_resume_ok) {
+    const auto b1 = encode(make_event(1));
+    const auto b2 = encode(make_event(2));
+    const fs::path bp = root / "rotation-binary.active";
+    const fs::path bq = root / "rotation-binary.quarantine";
+    const fs::path bn = root / "rotation-binary-next.active";
+    {
+        std::ofstream out(bp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(b1.data()), static_cast<std::streamsize>(b1.size()));
+        out.write(reinterpret_cast<const char*>(b2.data()), 17);
+        out.flush();
+        if (!out) return false;
+    }
+    std::ifstream bi(bp, std::ios::binary);
+    const std::string before((std::istreambuf_iterator<char>(bi)), std::istreambuf_iterator<char>());
+    std::uint64_t count = 0; bool damaged = false;
+    if (!recover_binary(bp, count, damaged) || count != 1 || !damaged) return false;
+    std::error_code ec;
+    fs::rename(bp, bq, ec);
+    if (ec || fs::exists(bp) || !fs::exists(bq)) return false;
+    std::ifstream bqi(bq, std::ios::binary);
+    const std::string quarantined((std::istreambuf_iterator<char>(bqi)), std::istreambuf_iterator<char>());
+    binary_quarantine_ok = before == quarantined;
+    {
+        std::ofstream out(bn, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(b2.data()), static_cast<std::streamsize>(b2.size()));
+        out.flush();
+        if (!out || !durable_sync(bn)) return false;
+    }
+    count = 0; damaged = true;
+    binary_resume_ok = recover_binary(bn, count, damaged, 2) && count == 1 && !damaged;
+
+    const std::string j1 = json_event(make_event(1));
+    const std::string j2 = json_event(make_event(2));
+    const fs::path jp = root / "rotation-jsonl.active";
+    const fs::path jq = root / "rotation-jsonl.quarantine";
+    const fs::path jn = root / "rotation-jsonl-next.active";
+    {
+        std::ofstream out(jp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(j1.data(), static_cast<std::streamsize>(j1.size()));
+        out.write(j2.data(), 19);
+        out.flush();
+        if (!out) return false;
+    }
+    std::ifstream ji(jp, std::ios::binary);
+    const std::string jbefore((std::istreambuf_iterator<char>(ji)), std::istreambuf_iterator<char>());
+    count = 0; damaged = false;
+    if (!recover_jsonl(jp, count, damaged) || count != 1 || !damaged) return false;
+    fs::rename(jp, jq, ec);
+    if (ec || fs::exists(jp) || !fs::exists(jq)) return false;
+    std::ifstream jqi(jq, std::ios::binary);
+    const std::string jquarantined((std::istreambuf_iterator<char>(jqi)), std::istreambuf_iterator<char>());
+    jsonl_quarantine_ok = jbefore == jquarantined;
+    {
+        std::ofstream out(jn, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(j2.data(), static_cast<std::streamsize>(j2.size()));
+        out.flush();
+        if (!out || !durable_sync(jn)) return false;
+    }
+    count = 0; damaged = true;
+    jsonl_resume_ok = recover_jsonl(jn, count, damaged, 2) && count == 1 && !damaged;
+    return binary_quarantine_ok && binary_resume_ok && jsonl_quarantine_ok && jsonl_resume_ok;
+}
+
+
 static bool io_failure_self_tests(const fs::path& root,
         bool& write_failure_detected, bool& partial_record_recovered,
         bool& sync_failure_not_confirmed, bool& jsonl_partial_record_recovered,
@@ -1144,6 +1216,11 @@ int main(int argc, char** argv) {
         binary_truncation_positions, jsonl_truncation_positions,
         binary_all_truncation_positions_ok, jsonl_all_truncation_positions_ok);
     if (!exhaustive_truncation_ok) return 10;
+    bool binary_quarantine_ok = false, binary_resume_ok = false;
+    bool jsonl_quarantine_ok = false, jsonl_resume_ok = false;
+    const bool segment_rotation_ok = segment_rotation_self_tests(root,
+        binary_quarantine_ok, binary_resume_ok, jsonl_quarantine_ok, jsonl_resume_ok);
+    if (!segment_rotation_ok) return 11;
     bool write_failure_detected = false, partial_record_recovered = false;
     bool sync_failure_not_confirmed = false;
     bool jsonl_partial_record_recovered = false, jsonl_sync_failure_not_confirmed = false;
@@ -1194,6 +1271,10 @@ int main(int argc, char** argv) {
         << ",\"binary_truncation_positions_tested\":" << binary_truncation_positions
         << ",\"jsonl_exhaustive_truncation\":" << (jsonl_all_truncation_positions_ok ? "true" : "false")
         << ",\"jsonl_truncation_positions_tested\":" << jsonl_truncation_positions
+        << ",\"binary_quarantine_preserved\":" << (binary_quarantine_ok ? "true" : "false")
+        << ",\"binary_new_segment_valid\":" << (binary_resume_ok ? "true" : "false")
+        << ",\"jsonl_quarantine_preserved\":" << (jsonl_quarantine_ok ? "true" : "false")
+        << ",\"jsonl_new_segment_valid\":" << (jsonl_resume_ok ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
