@@ -28,12 +28,12 @@ std::uint32_t crc32(const std::uint8_t* p, std::size_t n) {
 bool exchange(HANDLE pipe, Frame& f) {
     DWORD n=0; if(!WriteFile(pipe,&f,sizeof(f),&n,nullptr)||n!=sizeof(f)) return false;
     Frame reply{}; DWORD got=0; if(!ReadFile(pipe,&reply,sizeof(reply),&got,nullptr)||got!=sizeof(reply)) return false;
-    return reply.magic==kMagic && reply.version==1 && reply.size==sizeof(Frame) &&
+    return reply.magic==kMagic && reply.version==2 && reply.size==sizeof(Frame) &&
         reply.checksum==crc32(reinterpret_cast<const std::uint8_t*>(&reply),offsetof(Frame,checksum)) &&
         ((f.type==1 && reply.type==2)||(f.type==3 && reply.type==4)) &&
         (f.type!=3 || reply.sequence==f.sequence);
 }
-void finish(Frame& f) { f.magic=kMagic; f.version=1; f.size=sizeof(Frame); f.checksum=crc32(reinterpret_cast<const std::uint8_t*>(&f),offsetof(Frame,checksum)); }
+void finish(Frame& f) { f.magic=kMagic; f.version=2; f.size=sizeof(Frame); f.checksum=crc32(reinterpret_cast<const std::uint8_t*>(&f),offsetof(Frame,checksum)); }
 }
 int wmain(int argc, wchar_t** argv) {
     if(argc!=3) return 2;
