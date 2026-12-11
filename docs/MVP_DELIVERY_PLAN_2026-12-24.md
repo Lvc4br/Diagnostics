@@ -99,3 +99,15 @@ Cada marco será reportado como **implementado**, **CI aprovado**, **artefato in
 - O CIO tem adaptador opcional `ctypes`, valida versão ABI, registra início/encerramento e não falha quando a DLL não existe. O build inclui a DLL quando fornecida em `vendor/diagnostics/diagnostics_runtime.dll`.
 - O pacote nativo ainda não foi inspecionado como ZIP final nem executado dentro do CIO. A integração efetiva permanece pendente de CI verde, artefato disponível e teste ponta a ponta.
 - A compatibilidade para servidores é pela biblioteca carregada dentro de cada processo e diretório de dados independente; o pacote atual não instala um serviço/daemon e não substitui o Supervisor, ainda pendente.
+
+
+## 9. Atualização de validação — 11/12/2026 (substitui o estado provisório da seção 8)
+
+- O pacote SDK 0.1.0 passou no workflow [48836710127](https://github.com/Lvc4br/Diagnostics/actions/runs/48836710127), com jobs Windows x64 e Ubuntu x64 aprovados.
+- Nas duas plataformas passaram build, CTest, instalação, smoke test do pacote instalado, Inspector, consumidor CMake externo, geração ZIP e upload do artefato.
+- Os ZIPs de Actions foram baixados e inspecionados. O ZIP interno Windows tem 352.636 bytes; o ZIP interno Ubuntu tem 31.433 bytes. A DLL Runtime Windows tem 248.320 bytes e a biblioteca Linux 43.144 bytes. Hashes completos no [relatório SDK + CIO](REPORT_2026-12-11_SDK_CIO_STATUS.md).
+- Os artefatos de Actions têm expiração prevista para 25/12/2026; arquivar antes dessa data se necessário.
+- O CIO passou no workflow de testes [48836756402](https://github.com/Lvc4br/ponte/actions/runs/48836756402): Windows e Ubuntu, Python 3.11, 3.12 e 3.13.
+- O workflow de build [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) já havia concluído instalação, sintaxe e testes, mas o passo de geração do executável estava em execução na última consulta. Não declarar o CIO empacotado até o workflow concluir.
+- A DLL real ainda não foi incorporada e testada dentro do CIO.exe; isso é o próximo teste ponta a ponta.
+- Supervisor/IPC, Manager, criptografia, transmissão, retenção, Windows 7, x86 e validação em hardware EGT continuam pendentes.
