@@ -166,11 +166,27 @@ int wmain(int argc, wchar_t** argv) {
     // Restart both components. Runtime must discover high-water 1 and replay
     // only event 2; the Supervisor journal must contain exactly two frames.
     ChildProcess restarted_supervisor{};
-    if (!start_supervisor(argv[1], pipe_name, supervisor_dir, restarted_supervisor) ||
-        !wait_pipe(pipe_name, 5000) || !initialize_runtime(runtime_dir, runtime) ||
-        !configure_runtime(runtime, pipe_name) ||
-        !wait_journal_size(supervisor_dir / L"supervisor-events.bin", 2 * sizeof(JournalFrame), 7000) ||
-        !wait_supervisor_normal(runtime, 2000)) {
+    const bool supervisor_started =
+        start_supervisor(argv[1], pipe_name, supervisor_dir, restarted_supervisor) &&
+        wait_pipe(pipe_name, 5000);
+    const bool runtime_reopened = supervisor_started && initialize_runtime(runtime_dir, runtime);
+    const bool runtime_configured = runtime_reopened && configure_runtime(runtime, pipe_name);
+    const bool journal_replayed = runtime_configured &&
+        wait_journal_size(supervisor_dir / L"supervisor-events.bin", 2 * sizeof(JournalFrame), 7000);
+    const bool supervisor_confirmed = journal_replayed && wait_supervisor_normal(runtime, 2000);
+    if (!supervisor_confirmed) {
+        std::error_code diagnostic_ec;
+        const auto journal_bytes = fs::exists(supervisor_dir / L"supervisor-events.bin", diagnostic_ec) && !diagnostic_ec
+            ? fs::file_size(supervisor_dir / L"supervisor-events.bin", diagnostic_ec) : 0;
+        diag_status diagnostic_status{};
+        diagnostic_status.struct_size = sizeof(diagnostic_status);
+        if (runtime) diag_get_status(runtime, &diagnostic_status);
+        std::wcerr << L"Replay phase failed: started=" << supervisor_started
+                   << L", reopened=" << runtime_reopened << L", configured=" << runtime_configured
+                   << L", journal_bytes=" << journal_bytes
+                   << L", supervisor_state=" << diagnostic_status.supervisor_state
+                   << L", persisted=" << diagnostic_status.persisted_events
+                   << L", pending=" << diagnostic_status.pending_events << std::endl;
         if (runtime) diag_shutdown(&runtime, 5000);
         stop_child(restarted_supervisor);
         return 7;
