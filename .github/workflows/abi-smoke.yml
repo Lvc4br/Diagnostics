@@ -1,0 +1,38 @@
+name: ABI header smoke tests
+
+on:
+  push:
+    paths:
+      - "include/diagnostics/**"
+      - "tests/abi/**"
+      - ".github/workflows/abi-smoke.yml"
+  pull_request:
+    paths:
+      - "include/diagnostics/**"
+      - "tests/abi/**"
+      - ".github/workflows/abi-smoke.yml"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C header consumer
+        run: cc -std=c11 -Wall -Wextra -Werror -pedantic tests/abi/header_smoke.c -o abi-c-smoke
+      - name: Compile C++ header consumer
+        run: c++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/abi/header_smoke.cpp -o abi-cpp-smoke
+      - name: Run smoke binaries
+        run: |
+          ./abi-c-smoke
+          ./abi-cpp-smoke
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C header consumer (MSVC x64)
+        shell: cmd
+        run: cl /nologo /std:c11 /W4 /WX /c tests\abi\header_smoke.c /Fo:abi-c.obj
+      - name: Compile C++ header consumer (MSVC x64)
+        shell: cmd
+        run: cl /nologo /std:c++17 /W4 /WX /c tests\abi\header_smoke.cpp /Fo:abi-cpp.obj
