@@ -212,8 +212,9 @@ The previous bridge sent only newly emitted events and created a new random Runt
 ### CI status for this increment
 
 - Ubuntu Runtime build, tests, install, external CMake consumer and ZIP passed in [run 48852198574](https://github.com/Lvc4br/Diagnostics/actions/runs/48852198574).
-- Windows x64 job in that run was still configuring at report update. Earlier Windows build attempts exposed missing `<fstream>` and malformed test-source newline escaping; both were corrected. Do not mark the Windows replay E2E validated until the latest Windows CTest passes.
-- Manager v2 importer test matrix is queued/in progress; do not mark the new importer revision validated until all six Windows/Ubuntu × Python 3.11/3.12/3.13 jobs pass.
+- The first Windows build exposed a malformed assertion in the new replay smoke test; the assertion was corrected to compare fixed-size identities with `memcmp`.
+- The corrected Runtime workflow [48854903739](https://github.com/Lvc4br/Diagnostics/actions/runs/48854903739) passed Windows x64 build, CTest, installed-package smoke test, external CMake consumer, ZIP creation and artifact upload. Ubuntu x64 passed build, tests, install, consumer, ZIP and upload. The Windows replay E2E test step passed.
+- Manager v2 importer and expanded Manager tests passed all six Windows/Ubuntu × Python 3.11/3.12/3.13 combinations in [run 48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
 - Protocol and acceptance design: [durable replay design](DURABLE_SUPERVISOR_REPLAY_DESIGN.md).
 
 ### Remaining limitations
