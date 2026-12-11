@@ -197,7 +197,8 @@ diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* even
         DiskEvent record{};
         record.magic = kFrameMagic; record.version = kFrameVersion;
         record.size = static_cast<std::uint16_t>(sizeof(DiskEvent));
-        record.sequence = ++handle->accepted;
+        if (handle->accepted == UINT64_MAX) return DIAG_E_INTERNAL;
+        record.sequence = handle->accepted + 1;
         record.timestamp_utc_ms = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count());
@@ -206,6 +207,7 @@ diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* even
         record.flags = event->flags; record.duration_ms = event->duration_ms;
         std::memcpy(record.correlation_id, event->correlation_id, DIAG_CORRELATION_ID_SIZE);
         handle->queue.push_back(record);
+        handle->accepted = record.sequence;
         *out_event_id = record.sequence;
         handle->cv.notify_one();
         return DIAG_S_ACCEPTED;
