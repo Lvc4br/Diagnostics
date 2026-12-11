@@ -15,7 +15,7 @@ from manager.supervisor_import import (
 def frame(*, instance=None, session=None, event=None, sequence=1, code=1, timestamp=1797000000123):
     instance = instance or uuid.uuid4().bytes
     session = session or uuid.uuid4().bytes
-    event = event or instance[:8] + struct.pack("<Q", sequence)
+    event = event or instance[:8] + struct.pack("<Q", int.from_bytes(instance[8:], "little") ^ sequence)
     raw = FRAME.pack(
         MAGIC, VERSION, EVENT_TYPE, FRAME.size, instance, session, sequence, event,
         timestamp, code, 1, 0, 0, 0, 0,
