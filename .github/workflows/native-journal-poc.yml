@@ -17,20 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            triplet: x64-linux
             executable: ./build/journal_benchmark
           - os: windows-latest
-            triplet: x64-windows
             executable: ./build/Release/journal_benchmark.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: lukka/run-vcpkg@v11
-        with:
-          vcpkgDirectory: ${{ github.workspace }}/vcpkg
-          vcpkgJsonGlob: experiments/native-journal/vcpkg.json
       - name: Configure
-        run: cmake -S experiments/native-journal -B build -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }}
+        run: cmake -S experiments/native-journal -B build
       - name: Build
         run: cmake --build build --config Release
       - name: Run benchmark
