@@ -422,6 +422,8 @@ static bool launch_file_writer(const std::string& executable, const fs::path& jo
 }
 
 
+static bool validate_locked_file(const fs::path& journal, int expected, bool binary, bool& complete);
+
 static bool hold_file_lock_child(const fs::path& lock_path, const fs::path& ready_path) {
 #ifdef _WIN32
     HANDLE lock_handle = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
