@@ -45,7 +45,7 @@ jobs:
         run: |
           ./package-root/bin/runtime_smoke "$PWD/package-smoke-data"
           ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
-      - name: Create ZIP package
+      - name: Build external CMake consumer\n        run: |\n          cmake -S runtime/examples/cmake-consumer -B build/consumer -DCMAKE_PREFIX_PATH=package-root\n          cmake --build build/consumer --config Release --parallel\n      - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release --output-directory dist
       - name: Upload portable package
         uses: actions/upload-artifact@v4
