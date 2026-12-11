@@ -188,3 +188,14 @@ A first Windows-only prototype now exists under supervisor/ and is built by the 
 This is a protocol proof-of-concept, not completion of the full spec. The Runtime does not yet implement the bridge. The current authentication is same-Windows-user SID validation, not the fresh per-session cryptographic secret handshake in section 4. Replay/deduplication across restarts, quotas, reconciliation, corruption recovery, queueing, timing budgets and fault injection remain pending. CRC32 is not cryptographic authentication. Do not deploy in production.
 
 CI is being expanded to build and run the Windows x64 pipe smoke test and the Manager core tests on Windows/Ubuntu. Compatibility beyond the current GitHub runners is not established.
+
+
+## 13. Runtime bridge implementation update — 11/12/2026
+
+The Runtime now exposes the additive experimental C ABI function `diag_supervisor_configure`. The host configures a local Diagnostics Named Pipe after initialization and before emitting events. The Runtime persistence worker appends the event to its own journal first, then performs a bounded local IPC exchange. The application caller does not perform IPC.
+
+The MVP uses one short-lived HELLO/EVENT session per event (sequence 1 per session), with GUIDs for Runtime instance, session and event. A validated Supervisor ACK changes the Runtime status to NORMAL; connection/ACK failure marks it DEGRADED. `diag_flush` still confirms Runtime-local persistence only.
+
+The end-to-end CTest starts the actual Supervisor process, configures Runtime, emits one event, waits for Supervisor acknowledgement, shuts down and checks the independent journal. CI run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142) passed Windows x64 and Ubuntu x64 build, CTest, package installation, installed smoke test, external CMake consumer and ZIP upload. The later run [48847050368](https://github.com/Lvc4br/Diagnostics/actions/runs/48847050368) also completed the Windows Test, installed-package, consumer and ZIP steps successfully; the final job completion status was still updating when this note was written.
+
+This bridge is still experimental. It does not replay previously unacknowledged events after process restart, has no cryptographic session secret or message MAC, no persistent anti-replay/deduplication, and no journal reconciliation. Each event opens a new pipe session, which is simple but inefficient. Windows 7, x86 Runtime and EGT hardware remain unvalidated.
