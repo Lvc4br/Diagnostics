@@ -1,0 +1,41 @@
+name: Runtime native POC
+
+on:
+  push:
+    branches: [experiment/native-journal-multiprocess]
+  pull_request:
+    branches: [main, experiment/native-journal-benchmark]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: ubuntu
+          - os: windows-latest
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S runtime -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Upload Runtime artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-runtime-${{ matrix.name }}
+          path: |
+            build/**/diagnostics_runtime.dll
+            build/**/libdiagnostics_runtime.so
+            build/**/runtime_smoke.exe
+            build/**/runtime_smoke
+          if-no-files-found: warn
