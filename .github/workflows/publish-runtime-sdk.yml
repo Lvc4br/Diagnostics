@@ -50,14 +50,16 @@ jobs:
       - name: Publish experimental prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: runtime-v0.1.0-experimental-ci1
+          tag_name: runtime-v0.1.0-experimental-ci2
           target_commitish: ${{ github.sha }}
-          name: Diagnostics Runtime 0.1.0 experimental — Windows x64
+          name: Diagnostics Runtime 0.1.0 experimental — Windows x64 (CI2)
           prerelease: true
+          overwrite_files: true
           draft: false
           make_latest: false
           body_path: release-notes.txt
           files: |
             package-root/bin/diagnostics_runtime.dll
+            package-root/bin/diag_inspect.exe
             package-root/include/diagnostics/diagnostics.h
             diagnostics_runtime.dll.sha256
