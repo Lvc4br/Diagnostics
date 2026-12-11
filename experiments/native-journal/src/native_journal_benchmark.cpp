@@ -163,7 +163,7 @@ static bool recover_jsonl(const fs::path& path, std::uint64_t& recovered, bool& 
     std::string line;
     while (std::getline(in, line)) {
         if (in.eof()) { damaged = true; break; } // final record must end with newline
-        const std::string key = "\\"sequence\\":";
+        const std::string key = "\"sequence\":";
         const auto pos = line.find(key);
         if (pos == std::string::npos) { damaged = true; break; }
         const auto begin = pos + key.size();
@@ -303,7 +303,7 @@ static bool run_recovery_self_tests(const fs::path& root, std::uint64_t count,
 
     const fs::path tail = root / "events-jsonl-tail.jsonl";
     fs::copy_file(root / "events.jsonl", tail, fs::copy_options::overwrite_existing);
-    { std::ofstream out(tail, std::ios::binary | std::ios::app); out << "{\\"sequence\\":" << (count + 1) << ",\\"partial\\":"; }
+    { std::ofstream out(tail, std::ios::binary | std::ios::app); out << "{\"sequence\":" << (count + 1) << ",\"partial\":"; }
     recover_jsonl(tail, recovered, damaged);
     jsonl_tail_ok = damaged && recovered == count;
     return truncation_ok && crc_ok && jsonl_tail_ok;
