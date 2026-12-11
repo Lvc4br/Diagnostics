@@ -1090,6 +1090,107 @@ static bool segment_rotation_self_tests(const fs::path& root,
 }
 
 
+
+static bool resume_binary_rotation(const fs::path& active, const fs::path& quarantine,
+        const fs::path& next, const std::vector<unsigned char>& next_frame,
+        std::uint64_t next_sequence, bool stop_after_quarantine) {
+    std::error_code ec;
+    if (fs::exists(active)) {
+        if (fs::exists(quarantine)) return false; // Never overwrite preserved evidence.
+        std::uint64_t recovered = 0; bool damaged = false;
+        if (!recover_binary(active, recovered, damaged) || !damaged) return false;
+        fs::rename(active, quarantine, ec);
+        if (ec) return false;
+    } else if (!fs::exists(quarantine)) {
+        return false;
+    }
+    if (stop_after_quarantine) return true; // Simulated process interruption.
+    if (!fs::exists(next)) {
+        std::ofstream out(next, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(next_frame.data()),
+                  static_cast<std::streamsize>(next_frame.size()));
+        out.flush();
+        if (!out || !durable_sync(next)) return false;
+    }
+    std::uint64_t count = 0; bool damaged = false;
+    return recover_binary(next, count, damaged, next_sequence) &&
+           count == 1 && !damaged;
+}
+
+static bool resume_jsonl_rotation(const fs::path& active, const fs::path& quarantine,
+        const fs::path& next, const std::string& next_line,
+        std::uint64_t next_sequence, bool stop_after_quarantine) {
+    std::error_code ec;
+    if (fs::exists(active)) {
+        if (fs::exists(quarantine)) return false;
+        std::uint64_t recovered = 0; bool damaged = false;
+        if (!recover_jsonl(active, recovered, damaged) || !damaged) return false;
+        fs::rename(active, quarantine, ec);
+        if (ec) return false;
+    } else if (!fs::exists(quarantine)) {
+        return false;
+    }
+    if (stop_after_quarantine) return true;
+    if (!fs::exists(next)) {
+        std::ofstream out(next, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(next_line.data(), static_cast<std::streamsize>(next_line.size()));
+        out.flush();
+        if (!out || !durable_sync(next)) return false;
+    }
+    std::uint64_t count = 0; bool damaged = false;
+    return recover_jsonl(next, count, damaged, next_sequence) &&
+           count == 1 && !damaged;
+}
+
+static bool rotation_idempotence_self_tests(const fs::path& root,
+        bool& binary_restart_idempotent, bool& jsonl_restart_idempotent) {
+    const auto b1 = encode(make_event(1));
+    const auto b2 = encode(make_event(2));
+    const fs::path ba = root / "restart-binary.active";
+    const fs::path bq = root / "restart-binary.quarantine";
+    const fs::path bn = root / "restart-binary-next.active";
+    {
+        std::ofstream out(ba, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(b1.data()), static_cast<std::streamsize>(b1.size()));
+        out.write(reinterpret_cast<const char*>(b2.data()), 13);
+        out.flush();
+        if (!out) return false;
+    }
+    if (!resume_binary_rotation(ba, bq, bn, b2, 2, true)) return false;
+    if (fs::exists(ba) || !fs::exists(bq) || fs::exists(bn)) return false;
+    if (!resume_binary_rotation(ba, bq, bn, b2, 2, false)) return false;
+    const auto qsize = fs::file_size(bq);
+    if (!resume_binary_rotation(ba, bq, bn, b2, 2, false)) return false;
+    binary_restart_idempotent = !fs::exists(ba) && fs::file_size(bq) == qsize &&
+        fs::exists(bn);
+
+    const std::string j1 = json_event(make_event(1));
+    const std::string j2 = json_event(make_event(2));
+    const fs::path ja = root / "restart-jsonl.active";
+    const fs::path jq = root / "restart-jsonl.quarantine";
+    const fs::path jn = root / "restart-jsonl-next.active";
+    {
+        std::ofstream out(ja, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(j1.data(), static_cast<std::streamsize>(j1.size()));
+        out.write(j2.data(), 15);
+        out.flush();
+        if (!out) return false;
+    }
+    if (!resume_jsonl_rotation(ja, jq, jn, j2, 2, true)) return false;
+    if (fs::exists(ja) || !fs::exists(jq) || fs::exists(jn)) return false;
+    if (!resume_jsonl_rotation(ja, jq, jn, j2, 2, false)) return false;
+    const auto jqsize = fs::file_size(jq);
+    if (!resume_jsonl_rotation(ja, jq, jn, j2, 2, false)) return false;
+    jsonl_restart_idempotent = !fs::exists(ja) && fs::file_size(jq) == jqsize &&
+        fs::exists(jn);
+    return binary_restart_idempotent && jsonl_restart_idempotent;
+}
+
+
 static bool io_failure_self_tests(const fs::path& root,
         bool& write_failure_detected, bool& partial_record_recovered,
         bool& sync_failure_not_confirmed, bool& jsonl_partial_record_recovered,
@@ -1238,6 +1339,10 @@ int main(int argc, char** argv) {
     const bool segment_rotation_ok = segment_rotation_self_tests(root,
         binary_quarantine_ok, binary_resume_ok, jsonl_quarantine_ok, jsonl_resume_ok);
     if (!segment_rotation_ok) return 11;
+    bool binary_restart_idempotent = false, jsonl_restart_idempotent = false;
+    const bool rotation_idempotence_ok = rotation_idempotence_self_tests(root,
+        binary_restart_idempotent, jsonl_restart_idempotent);
+    if (!rotation_idempotence_ok) return 12;
     bool write_failure_detected = false, partial_record_recovered = false;
     bool sync_failure_not_confirmed = false;
     bool jsonl_partial_record_recovered = false, jsonl_sync_failure_not_confirmed = false;
@@ -1292,6 +1397,8 @@ int main(int argc, char** argv) {
         << ",\"binary_new_segment_valid\":" << (binary_resume_ok ? "true" : "false")
         << ",\"jsonl_quarantine_preserved\":" << (jsonl_quarantine_ok ? "true" : "false")
         << ",\"jsonl_new_segment_valid\":" << (jsonl_resume_ok ? "true" : "false")
+        << ",\"binary_restart_idempotent\":" << (binary_restart_idempotent ? "true" : "false")
+        << ",\"jsonl_restart_idempotent\":" << (jsonl_restart_idempotent ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
