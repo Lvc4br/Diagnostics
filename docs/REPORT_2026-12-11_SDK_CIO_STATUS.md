@@ -147,3 +147,18 @@ O Runtime atual usa lock exclusivo por arquivo e rejeita segundo escritor no mes
 | Windows 7 / x86 / hardware EGT | Pendente |
 
 **Declaração final:** o Diagnostics possui um primeiro SDK nativo reutilizável e automatizadamente validado em Windows x64 e Ubuntu x64. O CIO está integrado em nível de código e testes, mas ainda não validado como executável final com a DLL incorporada. O produto continua experimental e não deve ser implantado em produção ou em servidores corporativos sem as validações de segurança, operação e compatibilidade listadas acima.
+
+
+## 9. Aditivo de validação — CIO.exe concluído em 11/12/2026
+
+Após a redação inicial deste relatório, o workflow [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) foi concluído com **success**. O executável foi gerado, verificado quanto à existência e publicado como artefato.
+
+- Artefato Actions: [CIO-Windows-Python313](https://github.com/Lvc4br/ponte/actions/runs/48836756405/artifacts/16552710307).
+- Tamanho do `CIO.exe`: 111.495.036 bytes.
+- SHA-256 do `CIO.exe` (registrado no log do build): `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`.
+- SHA-256 do ZIP do artefato Actions: `d9e7acef5dfb20324a1773a3680646943ddb6e4de360c57f59a85375bf42720b`.
+- ZIP baixado e inspecionado: contém o arquivo `CIO.exe` de 111.495.036 bytes.
+
+**Limite importante:** este build não contém a DLL Diagnostics, pois `vendor/diagnostics/diagnostics_runtime.dll` ainda não foi incorporada ao branch. Portanto, o artefato confirma que o CIO compila e empacota no modo sem Runtime; não confirma que o CIO carrega o Diagnostics nativo.
+
+Ainda falta executar o CIO.exe em Windows, incorporar a DLL oficial e repetir o build com Diagnostics incluído, depois confirmar o journal usando `diag_inspect`.
