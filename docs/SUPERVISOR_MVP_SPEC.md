@@ -174,3 +174,17 @@ CI fault injection is not proof of real power-loss durability. Physical interrup
 ## 11. Explicit non-goals for MVP
 
 No Manager, remote transmission, central backup, deletion authorization, GUI, Windows Service, automatic host restart, self-healing, business telemetry or broad event capture.
+
+
+## 12. Implementation status — 11/12/2026
+
+A first Windows-only prototype now exists under supervisor/ and is built by the root CMake project:
+- diagnostics_supervisor: local named-pipe server;
+- supervisor_smoke: launches the server, negotiates HELLO, sends one allowlisted event, receives ACK and checks the separate journal;
+- current-user SID DACL, remote-client rejection and client SID verification;
+- independent append-only journal; ACK only after WriteFile and FlushFileBuffers succeed;
+- fixed-size versioned frame with CRC32, application/session IDs, sequence and event ID.
+
+This is a protocol proof-of-concept, not completion of the full spec. The Runtime does not yet implement the bridge. The current authentication is same-Windows-user SID validation, not the fresh per-session cryptographic secret handshake in section 4. Replay/deduplication across restarts, quotas, reconciliation, corruption recovery, queueing, timing budgets and fault injection remain pending. CRC32 is not cryptographic authentication. Do not deploy in production.
+
+CI is being expanded to build and run the Windows x64 pipe smoke test and the Manager core tests on Windows/Ubuntu. Compatibility beyond the current GitHub runners is not established.
