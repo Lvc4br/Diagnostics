@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <string>
@@ -197,7 +198,7 @@ diag_result DIAG_CALL diag_emit_event(diag_handle handle, const diag_event* even
         DiskEvent record{};
         record.magic = kFrameMagic; record.version = kFrameVersion;
         record.size = static_cast<std::uint16_t>(sizeof(DiskEvent));
-        if (handle->accepted == UINT64_MAX) return DIAG_E_INTERNAL;
+        if (handle->accepted == std::numeric_limits<std::uint64_t>::max()) return DIAG_E_INTERNAL;
         record.sequence = handle->accepted + 1;
         record.timestamp_utc_ms = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::milliseconds>(
