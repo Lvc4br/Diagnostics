@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from manager.manager_core import DiagnosticsManager, ManagerError
 
@@ -100,6 +101,14 @@ class ManagerCoreTests(unittest.TestCase):
             with self.assertRaises(ManagerError):
                 manager.ingest(source, project_id=project["project_id"])
             self.assertFalse((Path(temp) / "manager" / "incoming" / f"{data['package_id']}.json").exists())
+
+    def test_durable_write_removes_partial_file_after_fsync_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "partial.bin"
+            with patch("manager.manager_core.os.fsync", side_effect=OSError("simulated fsync failure")):
+                with self.assertRaises(OSError):
+                    DiagnosticsManager._write_durable(target, b"partial data")
+            self.assertFalse(target.exists())
 
     def test_duplicate_event_ingestion_cleans_orphaned_files(self):
         with tempfile.TemporaryDirectory() as temp:
