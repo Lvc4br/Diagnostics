@@ -234,3 +234,17 @@ A proposta GCC como principal, MSVC para validação e Clang como complemento pe
 - [ ] Escolher e versionar o formato de journal com base em evidências.
 
 A proposta do journal binário append-only é hipótese para prova de conceito. ZIP continua sendo formato de empacotamento, não journal ativo. A CI do cabeçalho passou em Linux x64, Windows x64 e Windows x86, mas ainda não existe DLL Runtime funcional.
+
+
+## Resultado — primeira prova comparativa do journal (2026-12-11)
+
+- [x] Implementar protótipo de formato binário append-only, JSONL e SQLite WAL em Python.
+- [x] Testar em GitHub Actions Linux e Windows com 10.000 eventos sintéticos.
+- [x] Verificar recuperação completa e truncamento da cauda binária.
+- [x] Publicar resultados e limitações em docs/REPORT_2026-12-11_JOURNAL_POC.md.
+- [ ] Repetir com variações de lote e carga.
+- [ ] Implementar os três backends em C/C++ nativo e medir p50/p95/p99, CPU, RAM, tamanho e recuperação.
+- [ ] Testar concorrência, disco cheio, corrupção e encerramento abrupto.
+- [ ] Validar Windows 7 SP1/10/11 e x86/x64.
+
+**Conclusão atual:** SQLite foi competitivo e apresentou menor tamanho final neste protótipo; binário teve throughput ligeiramente maior no Linux; JSONL teve maior volume e menor throughput. Como o teste foi escrito em Python e executado em runners virtuais diferentes, nenhum resultado seleciona o backend do Runtime.
