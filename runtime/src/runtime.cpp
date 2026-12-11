@@ -443,6 +443,8 @@ void worker_main(diag_runtime* r) {
                 r->supervisor_state = DIAG_STATE_DEGRADED;
                 next_supervisor_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
             }
+            if (!acknowledged || remote_high_water > r->persisted)
+                next_supervisor_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
             r->cv.notify_all();
         }
 #endif
