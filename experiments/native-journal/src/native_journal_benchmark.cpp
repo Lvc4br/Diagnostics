@@ -1191,6 +1191,124 @@ static bool rotation_idempotence_self_tests(const fs::path& root,
 }
 
 
+
+static bool rotation_failure_self_tests(const fs::path& root,
+        bool& binary_collision_safe, bool& jsonl_collision_safe,
+        bool& binary_creation_failure_safe, bool& jsonl_creation_failure_safe) {
+    auto read_bytes = [](const fs::path& path, std::string& value) {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return false;
+        value.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        return true;
+    };
+
+    const auto b1 = encode(make_event(1));
+    const auto b2 = encode(make_event(2));
+    const std::string binary_sentinel = "existing-quarantine-must-not-be-overwritten";
+    const fs::path ba = root / "collision-binary.active";
+    const fs::path bq = root / "collision-binary.quarantine";
+    const fs::path bn = root / "collision-binary-next.active";
+    {
+        std::ofstream out(ba, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(b1.data()), static_cast<std::streamsize>(b1.size()));
+        out.write(reinterpret_cast<const char*>(b2.data()), 11);
+        out.flush();
+        if (!out) return false;
+    }
+    std::string binary_original;
+    if (!read_bytes(ba, binary_original)) return false;
+    { std::ofstream out(bq, std::ios::binary | std::ios::trunc); out << binary_sentinel; }
+    if (resume_binary_rotation(ba, bq, bn, b2, 2, false)) return false;
+    std::string binary_after, binary_quarantine_after;
+    binary_collision_safe = read_bytes(ba, binary_after) &&
+        read_bytes(bq, binary_quarantine_after) &&
+        binary_after == binary_original &&
+        binary_quarantine_after == binary_sentinel && !fs::exists(bn);
+
+    const std::string j1 = json_event(make_event(1));
+    const std::string j2 = json_event(make_event(2));
+    const std::string jsonl_sentinel = "existing-jsonl-quarantine-must-not-be-overwritten";
+    const fs::path ja = root / "collision-jsonl.active";
+    const fs::path jq = root / "collision-jsonl.quarantine";
+    const fs::path jn = root / "collision-jsonl-next.active";
+    {
+        std::ofstream out(ja, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(j1.data(), static_cast<std::streamsize>(j1.size()));
+        out.write(j2.data(), 9);
+        out.flush();
+        if (!out) return false;
+    }
+    std::string jsonl_original;
+    if (!read_bytes(ja, jsonl_original)) return false;
+    { std::ofstream out(jq, std::ios::binary | std::ios::trunc); out << jsonl_sentinel; }
+    if (resume_jsonl_rotation(ja, jq, jn, j2, 2, false)) return false;
+    std::string jsonl_after, jsonl_quarantine_after;
+    jsonl_collision_safe = read_bytes(ja, jsonl_after) &&
+        read_bytes(jq, jsonl_quarantine_after) &&
+        jsonl_after == jsonl_original &&
+        jsonl_quarantine_after == jsonl_sentinel && !fs::exists(jn);
+
+    // Force next-segment creation to fail because its parent directory is absent.
+    const fs::path bfa = root / "create-failure-binary.active";
+    const fs::path bfq = root / "create-failure-binary.quarantine";
+    const fs::path blocked_binary_parent = root / "not-created-binary-parent";
+    const fs::path bfn = blocked_binary_parent / "next.active";
+    {
+        std::ofstream out(bfa, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(b1.data()), static_cast<std::streamsize>(b1.size()));
+        out.write(reinterpret_cast<const char*>(b2.data()), 7);
+        out.flush();
+        if (!out) return false;
+    }
+    std::string binary_failure_original;
+    if (!read_bytes(bfa, binary_failure_original)) return false;
+    const bool binary_first_attempt = resume_binary_rotation(
+        bfa, bfq, bfn, b2, 2, false);
+    std::string binary_quarantine_preserved;
+    const bool binary_quarantine_read = read_bytes(bfq, binary_quarantine_preserved);
+    const bool binary_failed_safely = !binary_first_attempt && !fs::exists(bfa) &&
+        !fs::exists(bfn) && binary_quarantine_read &&
+        binary_quarantine_preserved == binary_failure_original;
+    fs::create_directories(blocked_binary_parent);
+    const bool binary_retry_ok = resume_binary_rotation(bfa, bfq, bfn, b2, 2, false);
+    std::uint64_t recovered = 0; bool damaged = false;
+    binary_creation_failure_safe = binary_failed_safely && binary_retry_ok &&
+        recover_binary(bfn, recovered, damaged, 2) && recovered == 1 && !damaged;
+
+    const fs::path jfa = root / "create-failure-jsonl.active";
+    const fs::path jfq = root / "create-failure-jsonl.quarantine";
+    const fs::path blocked_jsonl_parent = root / "not-created-jsonl-parent";
+    const fs::path jfn = blocked_jsonl_parent / "next.active";
+    {
+        std::ofstream out(jfa, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(j1.data(), static_cast<std::streamsize>(j1.size()));
+        out.write(j2.data(), 8);
+        out.flush();
+        if (!out) return false;
+    }
+    std::string jsonl_failure_original;
+    if (!read_bytes(jfa, jsonl_failure_original)) return false;
+    const bool jsonl_first_attempt = resume_jsonl_rotation(
+        jfa, jfq, jfn, j2, 2, false);
+    std::string jsonl_quarantine_preserved;
+    const bool jsonl_quarantine_read = read_bytes(jfq, jsonl_quarantine_preserved);
+    const bool jsonl_failed_safely = !jsonl_first_attempt && !fs::exists(jfa) &&
+        !fs::exists(jfn) && jsonl_quarantine_read &&
+        jsonl_quarantine_preserved == jsonl_failure_original;
+    fs::create_directories(blocked_jsonl_parent);
+    const bool jsonl_retry_ok = resume_jsonl_rotation(jfa, jfq, jfn, j2, 2, false);
+    recovered = 0; damaged = false;
+    jsonl_creation_failure_safe = jsonl_failed_safely && jsonl_retry_ok &&
+        recover_jsonl(jfn, recovered, damaged, 2) && recovered == 1 && !damaged;
+
+    return binary_collision_safe && jsonl_collision_safe &&
+        binary_creation_failure_safe && jsonl_creation_failure_safe;
+}
+
 static bool io_failure_self_tests(const fs::path& root,
         bool& write_failure_detected, bool& partial_record_recovered,
         bool& sync_failure_not_confirmed, bool& jsonl_partial_record_recovered,
@@ -1343,6 +1461,12 @@ int main(int argc, char** argv) {
     const bool rotation_idempotence_ok = rotation_idempotence_self_tests(root,
         binary_restart_idempotent, jsonl_restart_idempotent);
     if (!rotation_idempotence_ok) return 12;
+    bool binary_quarantine_collision_safe = false, jsonl_quarantine_collision_safe = false;
+    bool binary_creation_failure_safe = false, jsonl_creation_failure_safe = false;
+    const bool rotation_failures_ok = rotation_failure_self_tests(root,
+        binary_quarantine_collision_safe, jsonl_quarantine_collision_safe,
+        binary_creation_failure_safe, jsonl_creation_failure_safe);
+    if (!rotation_failures_ok) return 13;
     bool write_failure_detected = false, partial_record_recovered = false;
     bool sync_failure_not_confirmed = false;
     bool jsonl_partial_record_recovered = false, jsonl_sync_failure_not_confirmed = false;
@@ -1399,6 +1523,10 @@ int main(int argc, char** argv) {
         << ",\"jsonl_new_segment_valid\":" << (jsonl_resume_ok ? "true" : "false")
         << ",\"binary_restart_idempotent\":" << (binary_restart_idempotent ? "true" : "false")
         << ",\"jsonl_restart_idempotent\":" << (jsonl_restart_idempotent ? "true" : "false")
+        << ",\"binary_quarantine_collision_safe\":" << (binary_quarantine_collision_safe ? "true" : "false")
+        << ",\"jsonl_quarantine_collision_safe\":" << (jsonl_quarantine_collision_safe ? "true" : "false")
+        << ",\"binary_creation_failure_safe\":" << (binary_creation_failure_safe ? "true" : "false")
+        << ",\"jsonl_creation_failure_safe\":" << (jsonl_creation_failure_safe ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
