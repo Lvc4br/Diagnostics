@@ -1,6 +1,6 @@
 # Multiprocess file-writer locking experiment
 
-**Status:** design proposal for the next native-journal experiment. Not implemented or validated.  
+**Status:** initial implementation and four-process CI test passed on Ubuntu x64 and Windows x64 (run 48815952673). Forced-termination, lock-timeout and concurrent-write recovery edge cases remain open.  
 **Scope:** local files on one host; four independent writer processes; Windows x64 and Linux x64.  
 **Not a production Runtime decision.**
 
