@@ -105,33 +105,92 @@ bool valid_frame(const Frame& f, std::uint16_t type) {
         f.size == sizeof(Frame) &&
         f.checksum == crc32(reinterpret_cast<const std::uint8_t*>(&f), offsetof(Frame, checksum));
 }
-bool run_session(HANDLE pipe, HANDLE journal) {
+struct JournalState {
+    std::array<std::uint8_t, 16> instance_id{};
+    std::uint64_t high_water = 0;
+    Frame last_event{};
+    bool has_instance = false;
+};
+bool valid_event_identity(const Frame& event) {
+    return std::equal(event.instance_id, event.instance_id + 8, event.event_id) &&
+        std::memcmp(event.event_id + 8, &event.sequence, sizeof(event.sequence)) == 0;
+}
+bool same_event_payload(const Frame& a, const Frame& b) {
+    return a.sequence == b.sequence &&
+        std::equal(std::begin(a.instance_id), std::end(a.instance_id), std::begin(b.instance_id)) &&
+        std::equal(std::begin(a.event_id), std::end(a.event_id), std::begin(b.event_id)) &&
+        a.timestamp_utc_ms == b.timestamp_utc_ms && a.event_code == b.event_code &&
+        a.severity == b.severity && a.operation_code == b.operation_code &&
+        a.result_code == b.result_code && a.duration_ms == b.duration_ms;
+}
+bool load_journal_state(const fs::path& path, JournalState& state) {
+    if (!fs::exists(path)) return true;
+    std::error_code ec;
+    const auto bytes = fs::file_size(path, ec);
+    if (ec || bytes % sizeof(Frame) != 0) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    Frame event{};
+    std::uint64_t expected = 1;
+    while (input.read(reinterpret_cast<char*>(&event), sizeof(event))) {
+        if (!valid_frame(event, kEvent) || event.sequence != expected ||
+            !nonzero(event.instance_id, sizeof(event.instance_id)) ||
+            !nonzero(event.event_id, sizeof(event.event_id)) || !valid_event_identity(event) ||
+            event.event_code < 1 || event.event_code > 7 || event.severity < 1 ||
+            event.severity > 4 || event.operation_code > 9999) return false;
+        if (!state.has_instance) {
+            std::copy(std::begin(event.instance_id), std::end(event.instance_id), state.instance_id.begin());
+            state.has_instance = true;
+        } else if (!std::equal(std::begin(event.instance_id), std::end(event.instance_id),
+                               state.instance_id.begin())) return false;
+        state.high_water = event.sequence;
+        state.last_event = event;
+        ++expected;
+    }
+    return input.eof();
+}
+bool run_session(HANDLE pipe, HANDLE journal, JournalState& state) {
     if (!same_user_client(pipe)) return false;
     Frame hello{};
     if (!read_exact(pipe, &hello, sizeof(hello)) || !valid_frame(hello, kHello) ||
         !nonzero(hello.instance_id, sizeof(hello.instance_id)) ||
         !nonzero(hello.session_id, sizeof(hello.session_id))) return false;
+    if (state.has_instance &&
+        !std::equal(std::begin(hello.instance_id), std::end(hello.instance_id), state.instance_id.begin()))
+        return false;
+    if (!state.has_instance) {
+        std::copy(std::begin(hello.instance_id), std::end(hello.instance_id), state.instance_id.begin());
+        state.has_instance = true;
+    }
     Frame response{};
     response.magic = kMagic; response.version = kVersion; response.type = kHelloAck;
     response.size = sizeof(Frame);
+    response.sequence = state.high_water;
     std::copy(std::begin(hello.instance_id), std::end(hello.instance_id), std::begin(response.instance_id));
     std::copy(std::begin(hello.session_id), std::end(hello.session_id), std::begin(response.session_id));
     response.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&response), offsetof(Frame, checksum));
     if (!write_exact(pipe, &response, sizeof(response))) return false;
 
-    std::uint64_t expected_sequence = 1;
     for (;;) {
         Frame event{};
         if (!read_exact(pipe, &event, sizeof(event))) return true; // client disconnected
-        if (!valid_frame(event, kEvent) || event.sequence != expected_sequence ||
+        if (!valid_frame(event, kEvent) ||
             !std::equal(std::begin(event.instance_id), std::end(event.instance_id), std::begin(hello.instance_id)) ||
             !std::equal(std::begin(event.session_id), std::end(event.session_id), std::begin(hello.session_id)) ||
-            !nonzero(event.event_id, sizeof(event.event_id)) ||
+            !nonzero(event.event_id, sizeof(event.event_id)) || !valid_event_identity(event) ||
             event.event_code < 1 || event.event_code > 7 || event.severity < 1 || event.severity > 4 ||
             event.operation_code > 9999) return false;
-        DWORD written = 0;
-        if (!WriteFile(journal, &event, sizeof(event), &written, nullptr) || written != sizeof(event) ||
-            !FlushFileBuffers(journal)) return false;
+
+        if (event.sequence == state.high_water && state.high_water != 0) {
+            if (!same_event_payload(event, state.last_event)) return false;
+        } else {
+            if (state.high_water == UINT64_MAX || event.sequence != state.high_water + 1) return false;
+            DWORD written = 0;
+            if (!WriteFile(journal, &event, sizeof(event), &written, nullptr) || written != sizeof(event) ||
+                !FlushFileBuffers(journal)) return false;
+            state.high_water = event.sequence;
+            state.last_event = event;
+        }
         Frame ack{};
         ack.magic = kMagic; ack.version = kVersion; ack.type = kAck; ack.size = sizeof(Frame);
         ack.sequence = event.sequence;
@@ -140,7 +199,6 @@ bool run_session(HANDLE pipe, HANDLE journal) {
         std::copy(std::begin(event.session_id), std::end(event.session_id), std::begin(ack.session_id));
         ack.checksum = crc32(reinterpret_cast<const std::uint8_t*>(&ack), offsetof(Frame, checksum));
         if (!write_exact(pipe, &ack, sizeof(ack))) return false;
-        ++expected_sequence;
     }
 }
 }
@@ -159,6 +217,8 @@ int wmain(int argc, wchar_t** argv) {
     fs::create_directories(directory, ec);
     if (ec) return 3;
     const fs::path journal_path = directory / L"supervisor-events.bin";
+    JournalState journal_state{};
+    if (!load_journal_state(journal_path, journal_state)) return 4;
     HANDLE journal = CreateFileW(journal_path.c_str(), GENERIC_WRITE | FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
         OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (journal == INVALID_HANDLE_VALUE) return 4;
@@ -186,7 +246,7 @@ int wmain(int argc, wchar_t** argv) {
         if (pipe == INVALID_HANDLE_VALUE) break;
         const BOOL connected = ConnectNamedPipe(pipe, nullptr) ? TRUE :
             (GetLastError() == ERROR_PIPE_CONNECTED ? TRUE : FALSE);
-        if (connected && run_session(pipe, journal)) ++accepted;
+        if (connected && run_session(pipe, journal, journal_state)) ++accepted;
         FlushFileBuffers(pipe);
         DisconnectNamedPipe(pipe);
         CloseHandle(pipe);
