@@ -26,14 +26,22 @@ The Manager rejects unknown fields, duplicate event IDs, unsupported event codes
 The authorization can be issued only if dossier schema and allowlist validation succeeded; received copy is stored; independent backup copy exists; both copies' SHA-256 values match the package hash; and the database records validated and backup-verified states.
 The signed claims bind to the exact package ID/hash, schema version and backup ID. Verification repeats checks against current database state and both central copies. If Manager/backup is unavailable or any hash/state differs, the caller must retain the local copy. The caller may delete only the exact package whose hash matches the token. Manager does not delete files itself.
 
-## 5. Security and durability limitations
+## 5. Supervisor journal import (experimental)
+
+The offline Manager core now exposes `ingest_supervisor_journal(path, device_id=...)`. It accepts only complete 104-byte v1 EVENT frames from the Supervisor journal and validates frame magic/version/type/size, CRC32, one Runtime instance per journal, unique session/event IDs, MVP sequence, timestamp, allowlisted event code, severity and operation-code range. It rejects truncated, mixed-instance, duplicate-session and corrupted journals.
+
+The caller supplies the installation's configured anonymous UUID as `device_id`; the importer does not derive a device identity from hardware, machine name, account or network. Package and event identifiers remain separate. The wire format does not contain a trustworthy end-to-end protection snapshot, so imported package/event protection state is `UNKNOWN`, not inferred as NORMAL. The resulting dossier enters the same strict JSON validation, SQLite registration, independent backup and SHA-256 verification pipeline as other Manager packages. Source Supervisor journals are never deleted.
+
+This is offline file ingestion, not a live Runtime → Supervisor → Manager network connection. It does not authenticate the Supervisor journal cryptographically; CRC32 only detects accidental corruption.
+
+## 6. Security and durability limitations
 - HMAC key is generated locally and stored in authorization.key; production requires OS ACL hardening, key rotation, protected key storage and audited identity.
 - SHA-256 verifies integrity; HMAC authenticates Manager authorization relative to this local key. Neither encrypts package contents.
 - SQLite/file fsync behavior is platform/filesystem dependent; physical power-loss and storage-controller behavior have not been tested.
 - No remote listener, TLS, multi-user roles, project repository UI, central device registry, backup policy, restore test, retention engine or audit export.
 - Local prototype is not a production Manager and does not establish ISO 9001 conformity or certification.
 
-## 6. Next increments
+## 7. Next increments
 1. Add secure authenticated transport and Manager service only after protocol/key lifecycle review.
 2. Add project/device repository model and event classification catalogue.
 3. Add independent backup policy, restore verification and auditable retention.
