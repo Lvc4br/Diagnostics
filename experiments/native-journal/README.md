@@ -64,3 +64,12 @@ CI run 48815952673 passed on Ubuntu x64/GCC and Windows x64/MSVC. Four independe
 Both uploaded artifacts report successful binary and JSONL multi-process writing and complete recovery. This is a same-host CI result only; it does not cover network shares, cross-machine coordination, power loss, or every crash point.
 
 **Open test gaps:** forced process termination while holding the lock, a dedicated lock-timeout test, binary truncated-tail recovery after concurrent writes, and rejection of a JSONL final record without a newline. The JSONL validator needs an explicit final-newline check before this recovery behavior can be considered validated. No production backend is selected.
+
+
+## Forced termination while holding the lock — passed
+
+CI run 48819395760 passed on Ubuntu x64/GCC and Windows x64/MSVC. For both binary and JSONL journals, a child process acquires the sidecar lock and signals readiness; the parent forcibly terminates it (`SIGKILL` on Linux, `TerminateProcess` on Windows), then starts another writer and verifies that the lock can be acquired and the new record recovered.
+
+Both artifacts report `binary_forced_termination_releases_lock=true` and `jsonl_forced_termination_releases_lock=true`. They also retain passing multi-process writes, JSONL incomplete-tail detection, SQLite concurrency/integrity checks, and recovery of all 20,000 benchmark events.
+
+This demonstrates OS lock release after owner-process termination in these same-host CI tests. It does **not** prove atomic rollback of a partially written batch, power-loss durability, hardware-failure behavior, or network-share semantics. Next: add a bounded lock-acquisition timeout test with a watchdog and guaranteed cleanup, then controlled write/sync failure tests. No backend is selected.
