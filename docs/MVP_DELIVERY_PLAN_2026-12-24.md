@@ -111,3 +111,12 @@ Cada marco será reportado como **implementado**, **CI aprovado**, **artefato in
 - O workflow de build [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) já havia concluído instalação, sintaxe e testes, mas o passo de geração do executável estava em execução na última consulta. Não declarar o CIO empacotado até o workflow concluir.
 - A DLL real ainda não foi incorporada e testada dentro do CIO.exe; isso é o próximo teste ponta a ponta.
 - Supervisor/IPC, Manager, criptografia, transmissão, retenção, Windows 7, x86 e validação em hardware EGT continuam pendentes.
+
+
+### Aditivo — build CIO concluído
+
+- Workflow [48836756405](https://github.com/Lvc4br/ponte/actions/runs/48836756405) terminou com sucesso.
+- Artefato [CIO-Windows-Python313](https://github.com/Lvc4br/ponte/actions/runs/48836756405/artifacts/16552710307) publicado e inspecionado: contém `CIO.exe` de 111.495.036 bytes.
+- SHA-256 do executável: `3c2b325293e7f3c79c8e5e9c2a282742a1cb026c5035cf58132fb355256984df`.
+- Esse build foi feito sem `vendor/diagnostics/diagnostics_runtime.dll`; portanto, o CIO com Diagnostics nativo continua pendente.
+- Próximo critério de aceite do piloto: incorporar a DLL oficial, reconstruir o CIO, executar o executável e validar journal via Inspector. A existência do EXE e o sucesso do build não substituem o teste de execução em máquina Windows.
