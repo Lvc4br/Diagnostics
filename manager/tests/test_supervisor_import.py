@@ -70,6 +70,20 @@ class SupervisorImportTests(unittest.TestCase):
         self.assertEqual([event["event_code"] for event in dossier["events"]], [1, 7, 6])
         self.assertEqual(len({event["event_id"] for event in dossier["events"]}), 3)
 
+    def test_rejects_sequence_gaps_and_unstable_event_identity(self):
+        instance = uuid.uuid4().bytes
+        with self.assertRaises(SupervisorImportError):
+            supervisor_journal_to_dossier(
+                frame(instance=instance, sequence=1) +
+                frame(instance=instance, sequence=3),
+                device_id=str(uuid.uuid4()),
+            )
+        with self.assertRaises(SupervisorImportError):
+            supervisor_journal_to_dossier(
+                frame(instance=instance, sequence=1, event=uuid.uuid4().bytes),
+                device_id=str(uuid.uuid4()),
+            )
+
     def test_rejects_unallowlisted_event_and_invalid_device_identity(self):
         with self.assertRaises(SupervisorImportError):
             supervisor_journal_to_dossier(frame(code=999), device_id=str(uuid.uuid4()))
