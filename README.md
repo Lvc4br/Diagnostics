@@ -47,6 +47,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
 - [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
+- [Relatório de estado SDK + piloto CIO — 2026-12-11](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md)
 - [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
 - [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
 - [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
@@ -69,7 +70,7 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-Fundação documental, ABI C experimental e Runtime nativo inicial implementados em branches de trabalho. O Runtime já possui fila limitada, journal local, flush/status/shutdown, Inspector e pacote ZIP/CMake em validação CI Windows x64 e Ubuntu x64. O SDK permite integração por ABI C, mas continua experimental; o Supervisor/IPC, Manager, criptografia, retenção e validação em Windows 7/x86 ainda não estão concluídos. O CIO foi iniciado como primeiro piloto por adaptador opcional `ctypes`; o binário nativo ainda depende da validação e distribuição do pacote.
+O SDK Runtime experimental 0.1.0 foi gerado e passou no CI em Windows x64 e Ubuntu x64: build, CTest, instalação, smoke test instalado, Inspector, consumidor CMake externo e geração dos ZIPs. Os ZIPs foram baixados e inspecionados; os hashes e tamanhos estão no [relatório de estado de 11/12/2026](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md). O CIO possui adaptador opcional `ctypes` no branch piloto; os testes passaram em Windows/Ubuntu com Python 3.11, 3.12 e 3.13. Na última consulta, o build do CIO.exe ainda estava em execução e o teste ponta a ponta com a DLL incorporada permanece pendente. O produto continua experimental; Supervisor/IPC, Manager, criptografia, retenção, Windows 7, x86 e hardware legado não estão concluídos.
 
 ## Relatório consolidado
 
