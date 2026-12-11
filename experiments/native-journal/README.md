@@ -98,3 +98,23 @@ The tests cover three deliberately controlled cases: a write/open failure using 
 **Important limits:** the write failure is not disk-full; the partial frame is a deterministic short-write simulation, not a real power interruption; and sync failure is injected by a test hook, not returned by a real OS `FlushFileBuffers`/`fdatasync` failure. Immediate readback after injected sync failure does not prove survival after power loss. The new failure tests do not yet cover equivalent JSONL short-write positions or all points within a batch.
 
 The result reinforces a mandatory state distinction: API-accepted, written, OS-sync-requested/succeeded, recoverable after reopen, and independently persisted by Supervisor are separate facts. A failed sync must never be reported as durable confirmation. No backend is selected.
+
+
+## JSONL controlled I/O failures — passed
+
+GitHub Actions run 48823652030 passed on Ubuntu x64/GCC 15.2 and Windows x64/MSVC 1952. The corrected commit is `a092fcd8f1e8cc7205991959df45b47ea17fc9ed`; artifacts `16543679356` (Ubuntu) and `16544480107` (Windows) were downloaded and inspected.
+
+Both artifacts report:
+- `jsonl_partial_record_recovered=true`
+- `jsonl_sync_failure_not_confirmed=true`
+- `write_failure_detected=true`
+- `partial_record_recovered=true`
+- `sync_failure_not_confirmed=true`
+
+The JSONL partial-tail test writes one complete line followed by only 19 bytes of the next line, without a terminating newline. Recovery must retain the complete prior line and flag the incomplete tail. The JSONL sync-failure test writes a complete line, flushes the userspace stream, injects a deterministic sync failure, and requires that durable success is not reported.
+
+The first revision omitted the two new JSONL fields from the result JSON even though the workflow asserted them, so artifact validation failed with missing keys on both platforms. Commit `a092fcd` added the missing serialization. The subsequent CI run passed on both platforms and both artifacts contain the expected true values.
+
+The artifacts also retain passing multiprocess binary/JSONL writes, recovery, forced-termination lock release, bounded lock timeout, SQLite integrity/concurrency checks, and recovery of all 20,000 benchmark events.
+
+**Limits:** the partial line and sync failure are controlled test injections, not real power loss or OS-reported hardware sync failure. The write failure is not disk-full. Same-host CI only; no network-share, cross-machine, Win7, x86, or old EGT hardware guarantee. No backend is selected.
