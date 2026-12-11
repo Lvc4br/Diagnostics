@@ -1,6 +1,6 @@
 # Durable Runtime → Supervisor replay — design proposal
 
-**Status:** protocol v2 implementation and restart/replay E2E passed Windows x64 CI run [48854585593](https://github.com/Lvc4br/Diagnostics/actions/runs/48854585593). This design remains the acceptance baseline; production security and broader fault gates remain open.
+**Status:** protocol v2 implementation and restart/replay E2E passed Windows x64 CI run [48855540832](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832). This design remains the acceptance baseline; production security and broader fault gates remain open.
 
 ## 1. Objective
 
