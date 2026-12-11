@@ -206,3 +206,20 @@ Nenhuma linguagem de implementação, biblioteca de terceiros, IPC, formato de a
 7. Só então aprovar compilador, CRT, bibliotecas, linkagem e distribuição.
 
 A proposta GCC como principal, MSVC para validação e Clang como complemento permanece hipótese, não decisão. A meta de tamanho não autoriza retirar funções essenciais de segurança, privacidade ou preservação.
+
+
+## Atualização — ABI C v0.1 em preparação
+
+- [x] Criar branch isolada para o contrato experimental.
+- [x] Especificar ciclo de vida inicial e códigos de retorno.
+- [x] Definir semântica distinta para evento aceito e evento persistido.
+- [x] Propor concorrência thread-safe com fila limitada e espera de flush limitada.
+- [x] Adicionar cabeçalho público C experimental.
+- [x] Adicionar smoke tests de compilação C e C++ e workflow Linux/MSVC.
+- [ ] Executar e revisar CI; corrigir avisos/erros de compilador.
+- [ ] Implementar a DLL Runtime mínima.
+- [ ] Testar ABI x86 e x64 e layout das estruturas.
+- [ ] Testar integração Python via ctypes.
+- [ ] Aprovar formalmente e congelar ABI v0.1 após evidências.
+
+**Limite desta entrega:** o cabeçalho e os testes de compilação não representam Runtime funcional nem validam persistência, concorrência real, desempenho, compatibilidade Windows 7 ou segurança. O contrato permanece experimental.
