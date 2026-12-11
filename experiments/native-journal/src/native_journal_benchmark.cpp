@@ -449,6 +449,45 @@ static bool hold_file_lock_child(const fs::path& lock_path, const fs::path& read
 #endif
 }
 
+static bool lock_acquisition_times_out(const fs::path& lock_path) {
+    constexpr std::uint64_t timeout_ms = 250;
+#ifdef _WIN32
+    HANDLE h = CreateFileW(lock_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    OVERLAPPED ov{};
+    const ULONGLONG start = GetTickCount64();
+    const ULONGLONG deadline = start + timeout_ms;
+    bool acquired = false;
+    do {
+        if (LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov)) {
+            acquired = true; break;
+        }
+        if (GetLastError() != ERROR_LOCK_VIOLATION) break;
+        Sleep(10);
+    } while (GetTickCount64() < deadline);
+    const ULONGLONG elapsed = GetTickCount64() - start;
+    if (acquired) UnlockFileEx(h, 0, 1, 0, &ov);
+    CloseHandle(h);
+    return !acquired && elapsed >= 200 && elapsed <= 1500;
+#else
+    const int fd = ::open(lock_path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (fd < 0) return false;
+    const auto start = Clock::now();
+    const auto deadline = start + std::chrono::milliseconds(timeout_ms);
+    bool acquired = false;
+    do {
+        if (::flock(fd, LOCK_EX | LOCK_NB) == 0) { acquired = true; break; }
+        if (errno != EWOULDBLOCK && errno != EAGAIN && errno != EINTR) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    } while (Clock::now() < deadline);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+    if (acquired) ::flock(fd, LOCK_UN);
+    ::close(fd);
+    return !acquired && elapsed >= 200 && elapsed <= 1500;
+#endif
+}
+
 static bool terminate_lock_holder(const std::string& executable,
         const fs::path& lock_path, const fs::path& ready_path) {
     fs::remove(ready_path);
@@ -476,12 +515,13 @@ static bool terminate_lock_holder(const std::string& executable,
     while (!fs::exists(ready_path) && Clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     const bool acquired = fs::exists(ready_path);
+    const bool timeout_ok = acquired && lock_acquisition_times_out(lock_path);
     const bool killed = acquired && TerminateProcess(process.hProcess, 77) != 0;
     const DWORD wait = WaitForSingleObject(process.hProcess, 10000);
     DWORD code = STILL_ACTIVE;
     const bool exited = wait == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &code) && code == 77;
     CloseHandle(process.hThread); CloseHandle(process.hProcess);
-    return acquired && killed && exited;
+    return acquired && timeout_ok && killed && exited;
 #else
     const pid_t pid = ::fork();
     if (pid < 0) return false;
@@ -496,10 +536,11 @@ static bool terminate_lock_holder(const std::string& executable,
     while (!fs::exists(ready_path) && Clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     const bool acquired = fs::exists(ready_path);
+    const bool timeout_ok = acquired && lock_acquisition_times_out(lock_path);
     const bool killed = acquired && ::kill(pid, SIGKILL) == 0;
     int status = 0;
     const bool waited = ::waitpid(pid, &status, 0) == pid;
-    return acquired && killed && waited && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
+    return acquired && timeout_ok && killed && waited && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
 #endif
 }
 
@@ -965,7 +1006,12 @@ int main(int argc, char** argv) {
     bool jsonl_multiprocess_incomplete_tail_detected = false;
     const bool binary_forced_kill_releases_lock = forced_lock_release_test(root, argv[0], true);
     const bool jsonl_forced_kill_releases_lock = forced_lock_release_test(root, argv[0], false);
-    if (!binary_forced_kill_releases_lock || !jsonl_forced_kill_releases_lock) return 9;
+    const bool binary_lock_timeout = terminate_lock_holder(argv[0],
+        root / "timeout-bin.lock", root / "timeout-bin.ready");
+    const bool jsonl_lock_timeout = terminate_lock_holder(argv[0],
+        root / "timeout-jsonl.lock", root / "timeout-jsonl.ready");
+    if (!binary_forced_kill_releases_lock || !jsonl_forced_kill_releases_lock ||
+        !binary_lock_timeout || !jsonl_lock_timeout) return 9;
     bool binary_multiprocess_tail_unused = false;
     const bool binary_multiprocess_ok = file_lock_multiprocess_test(root, argv[0], true,
         binary_multiprocess_recovery, binary_multiprocess_tail_unused);
@@ -997,6 +1043,8 @@ int main(int argc, char** argv) {
         << ",\"jsonl_incomplete_tail_detected\":" << (jsonl_multiprocess_incomplete_tail_detected ? "true" : "false")
         << ",\"binary_forced_termination_releases_lock\":" << (binary_forced_kill_releases_lock ? "true" : "false")
         << ",\"jsonl_forced_termination_releases_lock\":" << (jsonl_forced_kill_releases_lock ? "true" : "false")
+        << ",\"binary_lock_timeout_bounded\":" << (binary_lock_timeout ? "true" : "false")
+        << ",\"jsonl_lock_timeout_bounded\":" << (jsonl_lock_timeout ? "true" : "false")
         << "},\"results\":[";
     for (std::size_t i = 0; i < rows.size(); ++i) { if (i) out << ","; out << rows[i]; }
     out << "],\"notes\":[\"Binary and JSONL use fdatasync/FlushFileBuffers once per batch; SQLite uses WAL synchronous=FULL and one transaction per batch.\","
