@@ -33,6 +33,7 @@ jobs:
       - name: Configure
         run: cmake -S runtime -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
+        id: build
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
@@ -66,7 +67,7 @@ jobs:
       - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release -B dist
       - name: Assemble local Windows test kit
-        if: runner.os == 'Windows'
+        if: always() && runner.os == 'Windows' && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -90,7 +91,7 @@ jobs:
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip') -Force
 
       - name: Upload local Windows test kit
-        if: runner.os == 'Windows'
+        if: always() && runner.os == 'Windows' && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: diagnostics-local-test-kit-windows-x64
