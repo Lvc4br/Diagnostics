@@ -151,14 +151,18 @@ int wmain(int argc, wchar_t** argv) {
 
     HANDLE child_process = nullptr;
     HANDLE child_job = nullptr;
+    DWORD launch_error = ERROR_SUCCESS;
+    const char* launch_stage = nullptr;
     const bool launched = diagnostics::ipc::bootstrap::launch_child_with_secret(
         executable.data(), L"--child", output_write, null_handle,
-        secret.data(), &child_process, &child_job);
+        secret.data(), &child_process, &child_job, &launch_error, &launch_stage);
     CloseHandle(output_write);
     CloseHandle(null_handle);
     if (!launched) {
         const DWORD error = GetLastError();
-        std::cerr << "Bootstrap launch failed; Win32 error=" << error << "\\n";
+        std::cerr << "Bootstrap launch failed; Win32 error=" << error
+                  << "; stage=" << (launch_stage ? launch_stage : "unknown")
+                  << "; reported_error=" << launch_error << "\\n";
         CloseHandle(output_read);
         return 4;
     }
