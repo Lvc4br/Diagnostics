@@ -27,7 +27,7 @@ The local database has a project registry, a device-to-project registry, a versi
 
 ## Import Supervisor journal
 
-The offline core exposes `DiagnosticsManager.ingest_supervisor_journal(path, device_id=...)`. The caller must supply the installation's configured anonymous UUID; the importer does not derive identity from machine hardware. Only complete 104-byte v2 EVENT frames are accepted. CRC32, frame type/version/size, stable Runtime identity, contiguous sequence, stable event IDs, unique session IDs, event code and severity are checked. The event protection state is recorded as `UNKNOWN` because the wire frame does not prove an end-to-end protection snapshot. Successful import creates the ordinary Manager package and verified backup; it does not delete the source journal.
+The offline core exposes `DiagnosticsManager.ingest_supervisor_journal(path, device_id=...)`. The caller must supply the installation's configured anonymous UUID; the importer does not derive identity from machine hardware. Only complete 104-byte v2 EVENT frames are accepted. CRC32, frame type/version/size, stable Runtime identity, contiguous sequence, stable event IDs, non-empty session IDs, event code and severity are checked. Multiple events may correctly share one IPC session ID. The event protection state is recorded as `UNKNOWN` because the wire frame does not prove an end-to-end protection snapshot. Successful import creates the ordinary Manager package and verified backup; it does not delete the source journal.
 
 ## Run tests
 `python -m unittest discover -s manager/tests -v`
