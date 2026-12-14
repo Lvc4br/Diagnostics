@@ -1,0 +1,31 @@
+name: Manager core tests
+
+on:
+  push:
+    branches:
+      - feature/supervisor-manager-mvp
+  pull_request:
+    branches:
+      - main
+      - feature/reusable-sdk-package
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Test Manager core
+        shell: bash
+        run: python -m unittest discover -s manager/tests -v

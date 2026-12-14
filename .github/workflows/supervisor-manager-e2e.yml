@@ -1,0 +1,93 @@
+name: Supervisor to Manager end-to-end
+
+on:
+  push:
+    branches:
+      - feature/supervisor-manager-mvp
+  pull_request:
+    branches:
+      - feature/reusable-sdk-package
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Configure native Runtime and Supervisor
+        run: cmake -S runtime -B build -A x64
+
+      - name: Build native components
+        run: cmake --build build --config Release --parallel
+
+      - name: Run real Runtime to Supervisor process test
+        run: ctest --test-dir build -C Release -R runtime_to_supervisor_end_to_end --output-on-failure
+
+      - name: Import actual Supervisor journal into Manager
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import uuid
+          from pathlib import Path
+          from manager.manager_core import DiagnosticsManager
+
+          root = Path("build/runtime-supervisor-smoke-data")
+          journal = root / "supervisor" / "supervisor-events.bin"
+          original = journal.read_bytes()
+          original_hash = hashlib.sha256(original).hexdigest()
+
+          manager = DiagnosticsManager(root / "manager")
+          result = manager.ingest_supervisor_journal(
+              journal, device_id=str(uuid.uuid4())
+          )
+
+          assert journal.is_file(), "Manager removed the source Supervisor journal"
+          assert journal.read_bytes() == original, "Source journal changed during import"
+          assert hashlib.sha256(journal.read_bytes()).hexdigest() == original_hash
+
+          stored = manager.incoming / f"{result['package_id']}.json"
+          backup = manager.backups / f"{result['backup_id']}.json"
+          assert stored.is_file() and backup.is_file()
+          assert hashlib.sha256(stored.read_bytes()).hexdigest() == result["package_sha256"]
+          assert hashlib.sha256(backup.read_bytes()).hexdigest() == result["backup_sha256"]
+          assert result["package_sha256"] == result["backup_sha256"]
+
+          dossier = json.loads(stored.read_text(encoding="utf-8"))
+          assert len(dossier["events"]) == 2, dossier["events"]
+          assert [event["event_code"] for event in dossier["events"]] == [1, 2]
+          assert all(event["protection_state"] == "UNKNOWN" for event in dossier["events"])
+
+          token = manager.authorize_local_deletion(result["package_id"])
+          assert manager.verify_deletion_authorization(token, stored)
+          assert journal.exists(), "Authorization verification must not delete source data"
+
+          print("Supervisor to Manager E2E passed")
+          print(f"events={len(dossier['events'])}")
+          print(f"source_sha256={original_hash}")
+          print(f"package_sha256={result['package_sha256']}")
+          print(f"backup_sha256={result['backup_sha256']}")
+          PY
+
+      - name: Preserve native journal and Manager evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supervisor-manager-e2e-windows
+          path: |
+            build/runtime-supervisor-smoke-data/supervisor/supervisor-events.bin
+            build/runtime-supervisor-smoke-data/manager/incoming/
+            build/runtime-supervisor-smoke-data/manager/backups/
+          if-no-files-found: warn
+          retention-days: 14

@@ -70,7 +70,7 @@ Não remover segurança, privacidade ou integridade apenas para atingir tamanho 
 - O ABI permanece experimental. Já existe uma primeira DLL Runtime e aplicação de exemplo; a revisão mais recente ainda está aguardando CI Windows/Ubuntu.
 - O benchmark de journal continua sendo comparação experimental; a persistência inicial do Runtime é um journal binário próprio provisório, ainda sem decisão definitiva de backend.
 - Os testes atuais de rotação usam falhas controladas e filesystem local de CI; não provam perda real de energia, disco cheio, SMB/NFS ou hardware antigo.
-- Supervisor/IPC ainda precisa de implementação e testes ponta a ponta. A beta deve identificar explicitamente quando a proteção independente ainda não estiver disponível.
+- O Supervisor e a primeira ponte Runtime → Supervisor já foram implementados e passaram pelo teste ponta a ponta em CI Windows x64 e Ubuntu x64. O replay durável v2 passou no E2E Windows x64 CI ([run 48855540832](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832)); autenticação criptográfica por sessão, anti-replay criptográfico, índice geral de deduplicação, reconciliação completa e validação em hardware EGT permanecem pendentes. A beta deve identificar explicitamente quando a proteção independente ainda não estiver disponível.
 - Windows 7, x86 e PCs antigos da EGT ainda precisam de validação específica.
 - A meta de tamanho do Runtime e do pacote deve ser medida com binários reais, não estimada pelo benchmark.
 
@@ -131,3 +131,13 @@ Cada marco será reportado como **implementado**, **CI aprovado**, **artefato in
 - Um modo headless `--diagnostics-self-test` e passos de CI foram adicionados para inspecionar o bundle, executar o CIO.exe empacotado e validar o journal com Inspector. Run [48840802971](https://github.com/Lvc4br/ponte/actions/runs/48840802971) em andamento na última consulta; não declarar smoke test empacotado aprovado antes do sucesso.
 - Nova especificação [SUPERVISOR_MVP_SPEC.md](SUPERVISOR_MVP_SPEC.md) define processo independente por instância no MVP, named pipe local, handshake, ACK após persistência durável independente, reconexão idempotente, limites de recursos e testes de falha. É especificação, ainda não implementação.
 - Próximo desenvolvimento após o smoke test: implementar named pipe e Supervisor mínimo Windows x64, com journal independente e ACK pós-persistência. Sem Manager, serviço Windows, rede ou controle do aplicativo nesta etapa.
+
+
+## 10. Atualização de implementação — 11/12/2026
+
+- Runtime: ABI C nativa e journal local continuam validados em Windows x64 e Ubuntu x64.
+- Supervisor: processo independente Windows x64 com Named Pipe local, validação do SID do processo cliente, journal independente e ACK após gravação/flush.
+- Ponte Runtime → Supervisor: API C ABI aditiva para configurar pipe; worker do Runtime encaminha eventos após persistência local, com espera limitada e estado NORMAL/DEGRADED. O teste ponta a ponta que inicia Supervisor real, emite um evento no Runtime e verifica ACK/journal passou em CI Windows x64 e Ubuntu x64 (run [48846637142](https://github.com/Lvc4br/Diagnostics/actions/runs/48846637142)).
+- Manager: importação offline de journals binários do Supervisor com validação de frames/CRC32 e entrada no mesmo pipeline de validação, backup e SHA-256. Foi adicionada estrutura local de projetos, dispositivos, catálogo de eventos, fila de ocorrências priorizadas e CLI; a matriz CI passou em 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 ([run 48849066616](https://github.com/Lvc4br/Diagnostics/actions/runs/48849066616)).
+- CIO: teste do executável empacotado com DLL incluída passou no CI; Inspector validou os dois eventos de ciclo de vida. Build e testes [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965).
+- Limites: o Manager ainda não tem interface visual, listener remoto/TLS, multiusuário, retenção ou restauração operacional. A ponte Runtime/Supervisor ainda não reenvia eventos antigos após reinício e não usa MAC/segredo criptográfico de sessão. Windows 7, x86 Runtime e PCs EGT antigos não estão validados.

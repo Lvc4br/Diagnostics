@@ -5,11 +5,13 @@ on:
     branches:
       - experiment/native-journal-multiprocess
       - feature/reusable-sdk-package
+      - feature/supervisor-manager-mvp
   pull_request:
     branches:
       - main
       - experiment/native-journal-benchmark
       - experiment/native-journal-multiprocess
+      - feature/supervisor-manager-mvp
   workflow_dispatch:
 
 permissions:
@@ -31,6 +33,7 @@ jobs:
       - name: Configure
         run: cmake -S runtime -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
+        id: build
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
@@ -40,22 +43,102 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
           & "package-root/bin/runtime_smoke.exe" "$PWD/package-smoke-data"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "package-root/bin/diag_inspect.exe" "$PWD/package-smoke-data/events.bin"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $journal = Join-Path $PWD 'package-smoke-data/events.bin'
+          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $inspectionStdout = Join-Path $PWD 'inspector.stdout.log'
+          $inspectionStderr = Join-Path $PWD 'inspector.stderr.log'
+          $inspectorProcess = Start-Process -FilePath "package-root/bin/diag_inspect.exe" -ArgumentList ('"' + $journal + '"') -Wait -PassThru -NoNewWindow -RedirectStandardOutput $inspectionStdout -RedirectStandardError $inspectionStderr
+          $inspectionExit = $inspectorProcess.ExitCode
+          $inspectionText = (Get-Content -LiteralPath $inspectionStdout -Raw -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $inspectionStderr -Raw -ErrorAction SilentlyContinue)
+          if ($inspectionExit -ne 4 -or $inspectionText -notmatch 'INVALID record') {
+            throw "Inspector did not reject the deliberately truncated journal. Exit=$inspectionExit Output=$inspectionText"
+          }
+          $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          if ($before -ne $after) { throw "Inspector modified the original journal." }
+          if (!(Test-Path "package-root/bin/diagnostics_supervisor.exe")) {
+            throw "Supervisor nao foi incluido no pacote Windows."
+          }
+          if (!(Test-Path "package-root/share/Diagnostics/README.md") -or
+              !(Test-Path "package-root/share/Diagnostics/RUNTIME_SUPERVISOR_BRIDGE.md")) {
+            throw "Documentacao do Supervisor nao foi instalada no pacote."
+          }
       - name: Test installed package (Ubuntu)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           ./package-root/bin/runtime_smoke "$PWD/package-smoke-data"
-          ./package-root/bin/diag_inspect "$PWD/package-smoke-data/events.bin"
+          journal="$PWD/package-smoke-data/events.bin"
+          before="$(sha256sum "$journal" | cut -d' ' -f1)"
+          set +e
+          ./package-root/bin/diag_inspect "$journal" > inspector.log 2>&1
+          inspector_exit=$?
+          set -e
+          test "$inspector_exit" -eq 4
+          grep -q "INVALID record" inspector.log
+          after="$(sha256sum "$journal" | cut -d' ' -f1)"
+          test "$before" = "$after"
       - name: Build external CMake consumer
         run: |
           cmake -S runtime/examples/cmake-consumer -B build/consumer -DDiagnosticsRuntime_DIR=${{ github.workspace }}/package-root/lib/cmake/DiagnosticsRuntime
           cmake --build build/consumer --config Release --parallel
       - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release -B dist
+      - name: Assemble local Windows test kit
+        if: always() && runner.os == 'Windows' && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'local-test-kit'
+          $bin = Join-Path $PWD 'build/Release'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $required = @('diagnostics_runtime.dll','diag_inspect.exe','runtime_smoke.exe','diagnostics_supervisor.exe','supervisor_smoke.exe','runtime_supervisor_smoke.exe','ipc_crypto_tests.exe','bootstrap_handoff_smoke.exe')
+          foreach ($name in $required) {
+            $source = Join-Path $bin $name
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Required test binary missing: $source" }
+            Copy-Item -LiteralPath $source -Destination $stage
+          }
+          Copy-Item 'scripts/test-local.ps1' $stage
+          Copy-Item 'docs/LOCAL_TEST_GUIDE.md' $stage
+          $vscode = Join-Path $stage '.vscode'
+          New-Item -ItemType Directory -Force -Path $vscode | Out-Null
+          Copy-Item '.vscode/tasks.json' (Join-Path $vscode 'tasks.json')
+          Get-ChildItem -LiteralPath $stage -File -Recurse | Sort-Object FullName | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+            $relative = $_.FullName.Substring($stage.Length + 1)
+            "$hash  $relative"
+          } | Set-Content (Join-Path $stage 'SHA256SUMS.txt') -Encoding ASCII
+          @("commit=$env:GITHUB_SHA",'platform=Windows x64',"built_utc=$([DateTime]::UtcNow.ToString('o'))",'purpose=experimental local test only') | Set-Content (Join-Path $stage 'BUILD-INFO.txt') -Encoding UTF8
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip') -Force
+
+      - name: Execute packaged local test runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip'
+          $verify = Join-Path $PWD 'local-test-kit-verify'
+          Expand-Archive -LiteralPath $archive -DestinationPath $verify -Force
+          $runner = Join-Path $verify 'test-local.ps1'
+          $results = Join-Path $verify 'local-run-results'
+          & $runner -ResultsDirectory $results
+          if ($LASTEXITCODE -ne 0) {
+            throw "The extracted artifact test runner failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Upload local Windows test kit
+        if: always() && runner.os == 'Windows' && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-local-test-kit-windows-x64
+          path: dist/diagnostics-local-test-kit-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
