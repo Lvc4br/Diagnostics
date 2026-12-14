@@ -55,12 +55,12 @@ bool launch_child_with_secret(
     std::uint8_t launch_secret[kLaunchSecretSize],
     HANDLE* out_process,
     HANDLE* out_job) noexcept {
+    if (out_process != nullptr) *out_process = nullptr;
+    if (out_job != nullptr) *out_job = nullptr;
     if (out_process == nullptr || out_job == nullptr) {
         if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
         return false;
     }
-    *out_process = nullptr;
-    *out_job = nullptr;
     if (launch_secret == nullptr || !is_absolute_path(executable_path) ||
         !inheritable_handle(child_stdout) || !inheritable_handle(child_stderr)) {
         if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
