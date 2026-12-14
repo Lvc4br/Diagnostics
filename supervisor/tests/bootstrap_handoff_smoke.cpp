@@ -138,6 +138,17 @@ int wmain(int argc, wchar_t** argv) {
         return 5;
     }
 
+    secret.fill(0xaa);
+    rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
+    if (diagnostics::ipc::bootstrap::launch_child_with_secret(
+            executable.data(), L"", output_write, null_handle,
+            secret.data(), &rejected_process, nullptr) ||
+        rejected_process != nullptr ||
+        !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        return 6;
+    }
+
     HANDLE child_process = nullptr;
     HANDLE child_job = nullptr;
     const bool launched = diagnostics::ipc::bootstrap::launch_child_with_secret(
