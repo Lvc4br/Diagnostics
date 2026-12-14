@@ -1,6 +1,6 @@
 # Supervisor v3 bootstrap — architecture review
 
-**Status:** design decision for implementation planning. No process launcher or secret handoff is implemented by this document.
+**Status:** experimental PID-verified Named Pipe bootstrap helper and smoke test are implemented. The helper is not yet integrated into Runtime production startup, and no IPC v3 authenticated frame protocol exists.
 
 ## 1. Finding: current v2 integration cannot be upgraded by adding HMAC alone
 
@@ -19,13 +19,13 @@ Therefore, the existing configure/connect path has no secure way to provision a 
 For the first authenticated Windows Supervisor mode, the Runtime should own the launch lifecycle. The application integrator explicitly opts in and provides the absolute path to the matching Supervisor executable. Runtime then:
 
 1. Generates a fresh 32-byte launch secret with `BCryptGenRandom(BCRYPT_USE_SYSTEM_PREFERRED_RNG)`.
-2. Creates a local Named Pipe with a random per-session name and a restrictive DACL for the current logon SID.
-3. Creates an anonymous pipe used only for one-time secret handoff.
-4. Starts the Supervisor with `CreateProcessW`, `STARTUPINFOEX` and `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`. The handle allowlist contains only the anonymous-pipe read handle and deliberately selected standard handles.
-5. Supplies the secret read handle as the child's standard input (`STARTF_USESTDHANDLES`); the secret itself is never passed in command-line arguments, environment variables, a regular file or the diagnostic journal.
-6. Writes exactly 32 secret bytes to the anonymous-pipe write end, closes the write end, and clears the temporary launch-secret buffer after Runtime has retained only the minimum key material required for the session.
-7. Supervisor reads exactly 32 bytes from standard input, closes that handle immediately, and clears its temporary buffer after deriving session keys.
-8. Runtime connects to the named pipe, performs the v3 mutual handshake, and only then marks the independent channel authenticated.
+2. Creates a random local bootstrap Named Pipe with a restrictive DACL for the current logon SID and `PIPE_REJECT_REMOTE_CLIENTS`.
+3. Starts the Supervisor suspended with `CreateProcessW` and no inherited handles. The command line contains only the random pipe name and non-secret startup arguments.
+4. Assigns the child to a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, then resumes it. The child cannot execute before Job containment is active.
+5. Supervisor connects to the bootstrap pipe. Runtime verifies the connected client PID with `GetNamedPipeClientProcessId` and compares it with the PID returned by `CreateProcessW`.
+6. Only after PID verification does Runtime send exactly 32 secret bytes over the connected local pipe. The secret is never passed in argv, environment variables, regular files or the diagnostic journal.
+7. Supervisor reads the secret in memory, derives session keys, and clears the temporary secret buffer. Runtime retains only the minimum key material needed for the session.
+8. The bootstrap channel is closed after the handoff/initial confirmation; Runtime then performs the v3 mutual handshake and only then marks the independent channel authenticated.
 
 The pipe name and storage directory are not secrets and may remain command-line parameters. The secret is not. Standard output/error should be redirected to explicit non-sensitive handles (for example, NUL) or a separately designed bounded diagnostic channel; inherited process handles must be explicitly allowlisted.
 
@@ -56,7 +56,7 @@ No implicit PATH search, current-working-directory search, or silent fallback to
 
 ## 4. Secret-handoff threat boundaries
 
-The inherited-handle allowlist reduces accidental inheritance to unrelated child processes. The one-time anonymous pipe avoids putting secret bytes in observable command-line or environment strings. This is not protection against:
+The helper avoids handle inheritance entirely. A random local Named Pipe, a current-user DACL, remote-client rejection and verification of the actual child PID bind the one-time secret handoff to the process created by Runtime. This is not protection against:
 - local administrator/kernel compromise;
 - code injection or debugger access inside the host Runtime process;
 - a compromised Supervisor executable;
@@ -75,7 +75,7 @@ This policy can reject launch in environments where the host process is already 
 
 ## 5. Failure behavior
 
-- If RNG, pipe creation, handle-list setup, process creation, secret write/read, handshake or proof verification fails, authenticated Supervisor state is not established.
+- If RNG, ACL/pipe creation, process creation, Job assignment, child connection/PID verification, secret write/read, handshake or proof verification fails, authenticated Supervisor state is not established.
 - Runtime continues local journaling if its own storage remains available; independent protection reports DEGRADED or UNKNOWN.
 - No secret is written to fallback files, argv or environment.
 - A Supervisor restart creates a new per-launch secret and a new authenticated session. It resumes from verified durable journal state; it does not reuse the previous secret.
@@ -84,11 +84,11 @@ This policy can reject launch in environments where the host process is already 
 
 ## 6. Compatibility and validation gates
 
-The bootstrap depends on Windows process-creation and CNG APIs. Validate on clean Windows 10/11 and supported Server images first. Windows 7 SP1 remains a separate compatibility gate; the presence of SDK macros or successful modern Windows CI does not establish Win7 support. x86 and x64 must each be built and exercised.
+The bootstrap depends on Windows process-creation, Named Pipe, ACL and CNG APIs. Validate on clean Windows 10/11 and supported Server images first. Windows 7 SP1 remains a separate compatibility gate; the presence of SDK macros or successful modern Windows CI does not establish Win7 support. x86 and x64 must each be built and exercised.
 
 Required tests before integration:
-- inherited-handle allowlist proves only intended handles reach child;
-- secret is absent from process command line, environment, files and logs;
+- no unintended handles are inherited by the child; bootstrap pipe rejects remote clients and verifies the connecting PID;
+- secret is absent from process command line, environment, files and logs; only the random bootstrap pipe name appears in argv;
 - child receives exactly 32 bytes and rejects short/long/interrupted handoff;
 - wrong/missing secret fails mutual authentication;
 - process creation failure, child crash and timeout clean up handles and child process;
