@@ -236,3 +236,27 @@ The previous bridge sent only newly emitted events and created a new random Runt
 - Inspector EXE: 281.600 bytes; SHA-256 `302588490a62e88fc590d2300f714d0c3c3677dae466639bd8bb104480e25ab5`.
 - O pacote foi baixado, extraído e inspecionado; contém Runtime, Supervisor, Inspector, exemplo, header C ABI, CMake exports e documentação.
 - O pacote Linux deste workflow continua Runtime-only; o Supervisor é Windows-only nesta versão.
+
+
+## 13. Correção da semântica de sessão e ingestão E2E no Manager — 14/12/2026
+
+Durante a revisão do importador v2 foi identificado um erro de validação: a implementação anterior exigia que cada frame EVENT tivesse um session ID exclusivo. O protocolo identifica uma conexão IPC com o session ID; portanto, vários eventos sequenciais podem e normalmente devem compartilhar o mesmo ID durante uma sessão. A exigência anterior poderia rejeitar journals válidos produzidos por uma conexão Runtime–Supervisor real.
+
+Correção aplicada:
+- O importador continua exigindo session ID não vazio em cada frame.
+- A repetição do mesmo session ID entre eventos passou a ser permitida.
+- Permanecem obrigatórios: uma única identidade Runtime por journal, sequência contínua, IDs de evento estáveis e únicos, cabeçalho/versionamento/tamanho válidos, CRC32 válido e códigos/severidades allowlisted.
+- Os testes agora constroem três eventos consecutivos dentro da mesma sessão IPC, além de manter a rejeição de mistura de Runtime e lacunas de sequência.
+- O README do Manager foi corrigido para descrever a semântica real do protocolo.
+
+Também foi acrescentada uma verificação de integração do Manager:
+- importa journal de três eventos com sessão compartilhada;
+- verifica que o arquivo de origem permanece byte a byte inalterado;
+- confere SHA-256 da cópia recebida e do backup independente;
+- confere sequência/códigos importados e mantém proteção como UNKNOWN quando o frame não prova o estado;
+- verifica a autorização de exclusão sem executar exclusão;
+- rejeita journal inválido sem deixar pacote ou backup órfão.
+
+**CI:** [Manager core tests — run 49293253709](https://github.com/Lvc4br/Diagnostics/actions/runs/49293253709) — seis de seis jobs aprovados: Windows e Ubuntu × Python 3.11, 3.12 e 3.13.
+
+Esta validação usa frames binários v2 gerados pelo teste, não uma captura de estação EGT. Confirma a semântica do parser e o pipeline offline de ingestão/backup; não comprova autenticidade criptográfica, transporte em rede, resistência a falha física nem implantação produtiva.
