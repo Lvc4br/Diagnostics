@@ -260,3 +260,27 @@ Também foi acrescentada uma verificação de integração do Manager:
 **CI:** [Manager core tests — run 49293253709](https://github.com/Lvc4br/Diagnostics/actions/runs/49293253709) — seis de seis jobs aprovados: Windows e Ubuntu × Python 3.11, 3.12 e 3.13.
 
 Esta validação usa frames binários v2 gerados pelo teste, não uma captura de estação EGT. Confirma a semântica do parser e o pipeline offline de ingestão/backup; não comprova autenticidade criptográfica, transporte em rede, resistência a falha física nem implantação produtiva.
+
+
+## 14. Integração nativa Runtime → Supervisor → Manager — 14/12/2026
+
+Foi criado o workflow `.github/workflows/supervisor-manager-e2e.yml` para eliminar a lacuna entre fixtures Python e a cadeia nativa.
+
+Execução aprovada: [Supervisor to Manager end-to-end — run 49294482991](https://github.com/Lvc4br/Diagnostics/actions/runs/49294482991).
+
+O workflow:
+1. configura e compila Runtime DLL, Supervisor EXE e teste nativo com MSVC x64;
+2. executa o processo real Runtime → Supervisor, incluindo indisponibilidade/reinício e replay já coberto pelo smoke test;
+3. usa o journal binário efetivamente escrito pelo processo Supervisor, sem reconstruí-lo em Python;
+4. importa esse arquivo no Manager offline;
+5. confirma que o journal de origem continua byte a byte intacto;
+6. confere SHA-256 do pacote recebido e do backup independente;
+7. verifica que o Manager converte os dois eventos esperados e mantém o estado de proteção como UNKNOWN, pois o journal não comprova estado mais forte;
+8. verifica a autorização de exclusão sem executar qualquer exclusão;
+9. publica artefato de CI com journal e evidências recebidas/backup.
+
+**Resultado:** todos os passos do job Windows x64 concluíram com sucesso. A primeira execução falhou apenas na impressão de um caractere Unicode não representável na página de código cp1252 do console Windows; a mensagem foi alterada para ASCII e a segunda execução passou integralmente.
+
+Também foram adicionados testes para troca de session ID após reconexão do Runtime e rejeição de session ID vazio. Matriz Manager aprovada: [run 49294165185](https://github.com/Lvc4br/Diagnostics/actions/runs/49294165185), seis jobs Windows/Ubuntu × Python 3.11/3.12/3.13.
+
+**Escopo da evidência:** demonstra integração funcional em Windows x64 controlado com journal produzido pelo binário C++ real. Não demonstra Win7, x86, estações EGT, perda física de energia/disco, autenticação criptográfica de sessão, transporte remoto, nem recuperação automática de corrupção.
