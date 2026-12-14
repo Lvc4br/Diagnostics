@@ -1,6 +1,29 @@
 param([string]$ResultsDirectory = "")
 $ErrorActionPreference = "Stop"
 $kitRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$manifest = Join-Path $kitRoot "SHA256SUMS.txt"
+if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+    Write-Error "Manifesto SHA256SUMS.txt ausente."
+    exit 3
+}
+foreach ($line in Get-Content -LiteralPath $manifest) {
+    $parts = $line -split '\s{2}', 2
+    if ($parts.Count -ne 2) {
+        Write-Error "Linha inválida no manifesto SHA-256."
+        exit 3
+    }
+    $file = Join-Path $kitRoot $parts[1]
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Write-Error "Arquivo do kit ausente: $($parts[1])"
+        exit 3
+    }
+    $actualHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    if ($actualHash -ne $parts[0]) {
+        Write-Error "SHA-256 divergente: $($parts[1])"
+        exit 3
+    }
+}
+Write-Host "Integridade do kit: SHA-256 conferido."
 if (-not [Environment]::Is64BitOperatingSystem) { Write-Error "Este kit requer Windows x64."; exit 2 }
 if ([string]::IsNullOrWhiteSpace($ResultsDirectory)) {
     $ResultsDirectory = Join-Path $kitRoot ("test-results\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
