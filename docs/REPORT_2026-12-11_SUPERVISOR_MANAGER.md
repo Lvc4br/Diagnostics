@@ -555,3 +555,18 @@ Nova validação de build, CTest e execução do ZIP extraído pendente após co
 ### Ajuste do runner PowerShell para códigos de saída esperados
 
 A execução do pacote mostrou que PowerShell 7 pode transformar o código não zero esperado do Inspector em erro terminante antes de o script capturar `$LASTEXITCODE`. O runner e o teste de pacote agora definem explicitamente `$PSNativeCommandUseErrorActionPreference = $false`, para comparar o código de saída sem interromper o fluxo. Nova CI: [Runtime native POC 49304769554](https://github.com/Lvc4br/Diagnostics/actions/runs/49304769554), pendente.
+
+
+## 27. Kit local aprovado de ponta a ponta — 14/12/2026
+
+A execução [Runtime native POC 49305725174](https://github.com/Lvc4br/Diagnostics/actions/runs/49305725174) concluiu com sucesso em Windows x64 e Ubuntu x64. No Windows, passaram build, CTest, instalação, inspeção de cauda truncada, montagem do ZIP, extração do ZIP e execução do próprio script distribuído.
+
+Artefatos:
+- [Kit local Windows x64](https://github.com/Lvc4br/Diagnostics/actions/runs/49305725174/artifacts/16760348881), 1,053,558 bytes, SHA-256 `624b902bb9ecb695044eba47756ec4a0726cb7225b521d47f34fde16fc499b5c`.
+- [Runtime beta Windows](https://github.com/Lvc4br/Diagnostics/actions/runs/49305725174/artifacts/16762295825), 1,540,254 bytes, SHA-256 `1b33ced80203a1f0ee2154b563080391a5c80ab8c8bf8092163d83c6428420a6`.
+
+O kit agora inclui a tarefa VS Code **Terminal → Run Task → Diagnostics: executar testes locais**. O guia atualizado está em `docs/LOCAL_TEST_GUIDE.md`.
+
+A matriz de Manager Core [49305734530](https://github.com/Lvc4br/Diagnostics/actions/runs/49305734530), ABI smoke [49305734329](https://github.com/Lvc4br/Diagnostics/actions/runs/49305734329) e Supervisor → Manager E2E [49305725161](https://github.com/Lvc4br/Diagnostics/actions/runs/49305725161) também concluiu com sucesso.
+
+**Próximo gate:** execução manual pelo usuário em Windows x64/VS Code; depois teste do Runtime no CIO. Nenhuma aprovação de produção, Windows 7/x86 ou hardware EGT decorre destes resultados.
