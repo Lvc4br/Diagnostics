@@ -147,7 +147,7 @@ bool launch_child_with_secret(
 
         PROCESS_INFORMATION process{};
         if (!CreateProcessW(executable_path, mutable_command.data(), nullptr, nullptr,
-                TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED,
                 nullptr, nullptr, &startup.StartupInfo, &process)) {
             goto cleanup;
         }
@@ -156,6 +156,9 @@ bool launch_child_with_secret(
     }
 
     if (!AssignProcessToJobObject(job_handle, process_handle)) goto cleanup;
+    // Do not let the child execute or spawn descendants before job containment is active.
+    if (ResumeThread(thread_handle) == static_cast<DWORD>(-1)) goto cleanup;
+    close_if_valid(thread_handle);
     close_if_valid(secret_read);
     if (!write_secret(secret_write, launch_secret)) {
         TerminateProcess(process_handle, 0xD1A6);
