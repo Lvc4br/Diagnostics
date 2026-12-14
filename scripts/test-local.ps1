@@ -78,14 +78,17 @@ $journal = Join-Path $runtimeData "events.bin"
 if (Test-Path -LiteralPath $journal -PathType Leaf) {
     $hashBefore = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
     $inspectorLog = Join-Path $ResultsDirectory "04-inspector-detects-corruption.log"
-    $commandLine = '"' + $inspector + '" "' + $journal + '" > "' + $inspectorLog + '" 2>&1'
-    & $env:ComSpec /d /c $commandLine
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $inspectorOutput = @(& $inspector $journal 2>&1)
     $inspectorExit = $LASTEXITCODE
-    $inspectorOutput = Get-Content -LiteralPath $inspectorLog -Raw
+    $ErrorActionPreference = $previousErrorActionPreference
+    $inspectorOutputText = ($inspectorOutput | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+    Set-Content -LiteralPath $inspectorLog -Value $inspectorOutputText -Encoding UTF8
     $hashAfter = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-    $inspectorPassed = ($inspectorExit -eq 4) -and ($hashBefore -eq $hashAfter) -and ($inspectorOutput -match "INVALID record") -and ($inspectorOutput -match "original file was not modified")
+    $inspectorPassed = ($inspectorExit -eq 4) -and ($hashBefore -eq $hashAfter) -and ($inspectorOutputText -match "INVALID record") -and ($inspectorOutputText -match "original file was not modified")
     $status = if ($inspectorPassed) { "PASS" } else { "FAIL" }
-    $results.Add([pscustomobject]@{Test="04-inspector-detects-corruption";Status=$(if ($inspectorExit -eq 4) { "PASS" } else { "FAIL" });ExitCode=$inspectorExit;ExpectedExitCode=4;Log=$inspectorLog;Detail=$inspectorOutput})
+    $results.Add([pscustomobject]@{Test="04-inspector-detects-corruption";Status=$(if ($inspectorExit -eq 4) { "PASS" } else { "FAIL" });ExitCode=$inspectorExit;ExpectedExitCode=4;Log=$inspectorLog;Detail=$inspectorOutputText})
     $results.Add([pscustomobject]@{Test="05-inspector-preserves-corrupt-journal";Status=$status;ExitCode=$null;ExpectedExitCode=$null;Log=$inspectorLog;Detail="SHA256 antes/depois: $hashBefore / $hashAfter"})
     Write-Host ("[{0}] 04-inspector-detects-corruption (exit={1}; esperado=4)" -f $(if ($inspectorExit -eq 4) { "PASS" } else { "FAIL" }),$inspectorExit)
     Write-Host "[$status] 05-inspector-preserves-corrupt-journal"
