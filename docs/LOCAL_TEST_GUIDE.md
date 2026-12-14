@@ -27,7 +27,7 @@ Este pacote permite executar os testes nativos do Diagnostics em um PC Windows s
 | Teste | O que verifica |
 |---|---|
 | IPC crypto | Vetores HMAC-SHA-256 e HKDF-SHA-256, RNG CNG, limites e comparação constante |
-| Bootstrap | Entrega do segredo por standard input herdado, sem argv/variáveis/arquivo; contenção por Job Object |
+| Bootstrap | Entrega do segredo por Named Pipe local com ACL e PID do filho verificado; sem segredo em argv/variáveis/arquivo; contenção por Job Object |
 | Runtime | Inicialização, allowlist, persistência, flush, reabertura e rejeição de journal com cauda incompleta |
 | Inspector | Detecta o journal propositalmente danificado e confirma que não o altera |
 | Supervisor | Named Pipe local, validação do cliente e cópia persistida independente |
