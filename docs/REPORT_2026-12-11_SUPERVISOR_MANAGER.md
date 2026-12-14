@@ -431,3 +431,17 @@ O smoke verifica que os handles de saída do helper ficam nulos em entradas inv�
 
 
 O helper foi reforçado para criar o processo com `CREATE_SUSPENDED`, atribuí-lo ao Job Object e somente então executar `ResumeThread`. Isso evita que o filho execute código ou tente criar descendentes antes de a contenção por Job estar ativa. A execução CI para esse último ajuste está em andamento; a aprovação anterior do handoff não cobre esta mudança.
+
+
+## 21. Correções encontradas na primeira compilação do launcher — 14/12/2026
+
+A execução [Runtime native POC 49298650938](https://github.com/Lvc4br/Diagnostics/actions/runs/49298650938) aprovou Ubuntu, mas falhou na compilação Windows do novo launcher. O log apontou:
+- header interno usava `std::size_t` sem incluir explicitamente `<cstddef>`;
+- um salto para o bloco de cleanup atravessava a inicialização de `job_limits` (erro C2362 do MSVC).
+
+Correções aplicadas:
+- inclusão explícita de `<cstddef>` em `supervisor_bootstrap.h`;
+- inicialização de `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` antes de qualquer caminho que salte para cleanup;
+- criação do processo com `CREATE_SUSPENDED`, atribuição ao Job Object e somente depois `ResumeThread`, evitando execução do filho antes da contenção.
+
+**Nova validação:** [Runtime native POC 49299218167](https://github.com/Lvc4br/Diagnostics/actions/runs/49299218167) — pendente no momento deste registro. A falha anterior permanece documentada; não declarar o launcher aprovado até Windows compilar e executar os testes.
