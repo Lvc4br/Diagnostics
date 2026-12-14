@@ -419,3 +419,12 @@ O smoke `bootstrap_handoff_smoke` agora chama esse helper compartilhado, verific
 **CI pendente no momento do registro:** Runtime native POC [49298315688](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315688) e Supervisor → Manager E2E [49298315639](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315639). Não declarar o launcher validado até os jobs terminarem.
 
 Limites: helper ainda não foi chamado pelo Runtime real nem inicia o Supervisor de produção com argumentos funcionais; é um componente interno experimental e o smoke valida o caminho de handoff. Não há handshake v3, MAC de frames, job object, verificação de assinatura/hash do executável ou validação Windows 7/x86/EGT. Revisão de segurança independente obrigatória antes de uso real.
+
+
+### Reforço de ciclo de vida do processo filho
+
+O helper agora também cria um Windows Job Object com `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, atribui o Supervisor filho ao Job antes de enviar o segredo e devolve ao chamador os handles de processo e Job. O Runtime futuro deverá manter o handle do Job durante toda a sessão e fechá-lo no shutdown; a saída/crash do processo hospedeiro também encerra o filho pelo fechamento do Job. Se a atribuição falhar (por exemplo, restrições de Job Object aninhado), o helper falha fechado em vez de deixar Supervisor órfão.
+
+O smoke verifica que os handles de saída do helper ficam nulos em entradas inválidas e que a inicialização válida retorna os handles de processo/Job. A revisão de compatibilidade com processos hospedeiros já inseridos em Job Objects permanece pendente.
+
+**CI atualizado:** [Runtime native POC — 49298787215](https://github.com/Lvc4br/Diagnostics/actions/runs/49298787215), [Supervisor → Manager E2E — 49298787374](https://github.com/Lvc4br/Diagnostics/actions/runs/49298787374). Ambos estavam pendentes no momento desta atualização; Ubuntu da execução anterior [49298315688](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315688) passou, mas não incluía o último reforço do Job Object.
