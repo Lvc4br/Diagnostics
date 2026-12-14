@@ -53,12 +53,14 @@ bool launch_child_with_secret(
     HANDLE child_stdout,
     HANDLE child_stderr,
     std::uint8_t launch_secret[kLaunchSecretSize],
-    HANDLE* out_process) noexcept {
-    if (out_process == nullptr) {
+    HANDLE* out_process,
+    HANDLE* out_job) noexcept {
+    if (out_process == nullptr || out_job == nullptr) {
         if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
         return false;
     }
     *out_process = nullptr;
+    *out_job = nullptr;
     if (launch_secret == nullptr || !is_absolute_path(executable_path) ||
         !inheritable_handle(child_stdout) || !inheritable_handle(child_stderr)) {
         if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
@@ -70,11 +72,19 @@ bool launch_child_with_secret(
     HANDLE secret_write = nullptr;
     HANDLE process_handle = nullptr;
     HANDLE thread_handle = nullptr;
+    HANDLE job_handle = nullptr;
     PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
     std::vector<std::uint8_t> attribute_storage;
     bool success = false;
 
     SECURITY_ATTRIBUTES pipe_attributes{sizeof(pipe_attributes), nullptr, TRUE};
+    job_handle = CreateJobObjectW(nullptr, nullptr);
+    if (job_handle == nullptr) goto cleanup;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_limits{};
+    job_limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job_handle, JobObjectExtendedLimitInformation,
+            &job_limits, sizeof(job_limits))) goto cleanup;
+
     if (!CreatePipe(&secret_read, &secret_write, &pipe_attributes, 0)) goto cleanup;
     if (!SetHandleInformation(secret_write, HANDLE_FLAG_INHERIT, 0)) goto cleanup;
     if (!diagnostics::ipc::crypto::random_bytes(launch_secret, kLaunchSecretSize)) goto cleanup;
@@ -145,6 +155,7 @@ bool launch_child_with_secret(
         thread_handle = process.hThread;
     }
 
+    if (!AssignProcessToJobObject(job_handle, process_handle)) goto cleanup;
     close_if_valid(secret_read);
     if (!write_secret(secret_write, launch_secret)) {
         TerminateProcess(process_handle, 0xD1A6);
@@ -154,7 +165,9 @@ bool launch_child_with_secret(
     close_if_valid(secret_write);
     close_if_valid(thread_handle);
     *out_process = process_handle;
+    *out_job = job_handle;
     process_handle = nullptr;
+    job_handle = nullptr;
     success = true;
 
 cleanup:
@@ -166,6 +179,8 @@ cleanup:
         WaitForSingleObject(process_handle, 1000);
         close_if_valid(process_handle);
     }
+    // Closing the job terminates any child still assigned to it.
+    close_if_valid(job_handle);
     if (attributes != nullptr) DeleteProcThreadAttributeList(attributes);
     SecureZeroMemory(attribute_storage.data(), attribute_storage.size());
     if (!success) SecureZeroMemory(launch_secret, kLaunchSecretSize);
