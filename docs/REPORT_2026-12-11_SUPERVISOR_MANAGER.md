@@ -539,3 +539,14 @@ A próxima melhoria de CI é executar o próprio `test-local.ps1` dentro do dire
 Adicionado `.vscode/tasks.json` ao kit. Após abrir a pasta extraída, o usuário pode executar **Terminal → Run Task → Diagnostics: executar testes locais**, sem digitar o comando PowerShell. O workflow também foi ampliado para executar o próprio `test-local.ps1` dentro do pacote montado, depois da verificação SHA-256, antes do upload do artefato.
 
 **Validação pendente:** [Runtime native POC 49303639616](https://github.com/Lvc4br/Diagnostics/actions/runs/49303639616). Essa execução deve confirmar tanto a montagem do ZIP quanto o funcionamento do runner distribuído.
+
+
+## 26. Falha encontrada pelo runner empacotado: Inspector e cauda truncada — 14/12/2026
+
+A primeira execução integral do script extraído do ZIP [49303793075](https://github.com/Lvc4br/Diagnostics/actions/runs/49303793075) passou em integridade SHA-256, crypto, bootstrap, Runtime, Supervisor e replay, mas falhou no teste do Inspector.
+
+Causa: `diag_inspect` validava registros completos, porém aceitava silenciosamente bytes residuais no fim do arquivo porque o loop terminava com EOF e não verificava `gcount()`. O Runtime já rejeitava a mesma cauda truncada.
+
+Correção commitada em `runtime/tools/diag_inspect.cpp`: se a última leitura termina com quantidade parcial de bytes, o Inspector retorna erro 4 e informa que a cauda está truncada, sem alterar o arquivo. Isso permite que o runner confirme também o hash SHA-256 antes/depois.
+
+Nova validação de build, CTest e execução do ZIP extraído pendente após commit `5cfc3ede`.
