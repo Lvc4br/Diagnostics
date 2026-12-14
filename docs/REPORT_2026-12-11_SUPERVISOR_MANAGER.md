@@ -399,3 +399,23 @@ O alvo `bootstrap_handoff_smoke` e o teste CTest `supervisor_secret_handoff_smok
 **CI Supervisor → Manager E2E:** [49297545755](https://github.com/Lvc4br/Diagnostics/actions/runs/49297545755) — Windows x64 aprovado novamente.
 
 Limites: este smoke prova o mecanismo de handoff por standard input/handle herdado no runner Windows moderno; não é ainda o launcher real do Runtime, não inicia `diagnostics_supervisor.exe`, não prova restrição contra todos os processos do mesmo usuário, não implementa handshake mútuo e não valida Windows 7/x86 ou máquinas EGT. O segredo de teste existe transitoriamente na memória dos processos e não é gravado pelo teste em arquivo/argv/environment.
+
+
+## 20. Extração do launcher de bootstrap reutilizável — 14/12/2026
+
+O teste de handoff foi refatorado para exercitar um helper reutilizável de produção, em vez de manter a lógica de CreateProcess apenas dentro do executável de teste:
+
+- `supervisor/src/supervisor_bootstrap.h/.cpp` define `launch_child_with_secret`;
+- exige caminho absoluto do executável e handles de stdout/stderr válidos e herdáveis;
+- gera 32 bytes com CNG;
+- cria anonymous pipe para entrada padrão do filho;
+- restringe herança por `STARTUPINFOEX` e `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`;
+- entrega o segredo somente por standard input; constrói command line com caminho do executável e argumentos não secretos;
+- devolve handle do processo ao chamador e mantém o segredo apenas no buffer de saída fornecido pelo Runtime;
+- em falha, limpa o segredo, zera o handle de saída, fecha handles e tenta encerrar somente o filho recém-criado.
+
+O smoke `bootstrap_handoff_smoke` agora chama esse helper compartilhado, verifica prova HMAC do mesmo segredo nos dois processos e testa falha fechada para caminho relativo e handle de stderr inválido.
+
+**CI pendente no momento do registro:** Runtime native POC [49298315688](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315688) e Supervisor → Manager E2E [49298315639](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315639). Não declarar o launcher validado até os jobs terminarem.
+
+Limites: helper ainda não foi chamado pelo Runtime real nem inicia o Supervisor de produção com argumentos funcionais; é um componente interno experimental e o smoke valida o caminho de handoff. Não há handshake v3, MAC de frames, job object, verificação de assinatura/hash do executável ou validação Windows 7/x86/EGT. Revisão de segurança independente obrigatória antes de uso real.
