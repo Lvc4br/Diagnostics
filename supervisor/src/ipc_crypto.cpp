@@ -34,9 +34,12 @@ bool hmac_sha256(
     const std::uint8_t* data,
     std::size_t data_size,
     std::uint8_t output[kSha256Size]) noexcept {
-    if (output == nullptr || !valid_buffer(key, key_size) ||
-        !valid_buffer(data, data_size) || key_size > ULONG_MAX ||
-        data_size > ULONG_MAX) {
+    if (output == nullptr) {
+        return false;
+    }
+    if (!valid_buffer(key, key_size) || !valid_buffer(data, data_size) ||
+        key_size > ULONG_MAX || data_size > ULONG_MAX) {
+        clear_bytes(output, kSha256Size);
         return false;
     }
 
