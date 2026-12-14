@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <climits>
 #include <cstring>
-#include <limits>
 #include <vector>
 
 #pragma comment(lib, "bcrypt.lib")
@@ -27,6 +26,41 @@ void clear_bytes(void* data, std::size_t size) noexcept {
 }
 
 } // namespace
+
+bool random_bytes(std::uint8_t* output, std::size_t output_size) noexcept {
+    if (output == nullptr && output_size != 0) {
+        return false;
+    }
+    std::size_t offset = 0;
+    while (offset < output_size) {
+        const std::size_t remaining = output_size - offset;
+        const ULONG chunk = static_cast<ULONG>((std::min)(
+            remaining, static_cast<std::size_t>(ULONG_MAX)));
+        if (!BCRYPT_SUCCESS(BCryptGenRandom(
+                nullptr, reinterpret_cast<PUCHAR>(output + offset),
+                chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG))) {
+            clear_bytes(output, output_size);
+            return false;
+        }
+        offset += chunk;
+    }
+    return true;
+}
+
+bool constant_time_equal(
+    const std::uint8_t* left,
+    const std::uint8_t* right,
+    std::size_t size) noexcept {
+    if (!valid_buffer(left, size) || !valid_buffer(right, size)) {
+        return false;
+    }
+    volatile std::uint8_t difference = 0;
+    for (std::size_t i = 0; i < size; ++i) {
+        difference = static_cast<std::uint8_t>(
+            difference | static_cast<std::uint8_t>(left[i] ^ right[i]));
+    }
+    return difference == 0;
+}
 
 bool hmac_sha256(
     const std::uint8_t* key,
@@ -110,12 +144,17 @@ bool hkdf_sha256(
     std::size_t info_size,
     std::uint8_t* output,
     std::size_t output_size) noexcept {
+    if (output_size > kHkdfSha256MaxOutput) {
+        return false;
+    }
+    if (output == nullptr && output_size != 0) {
+        return false;
+    }
     if (!valid_buffer(input_key_material, input_key_material_size) ||
         input_key_material_size == 0 || !valid_buffer(salt, salt_size) ||
         !valid_buffer(info, info_size) ||
-        (output == nullptr && output_size != 0) ||
-        output_size > kHkdfSha256MaxOutput ||
         info_size > ULONG_MAX - kSha256Size - 1) {
+        clear_bytes(output, output_size);
         return false;
     }
     if (output_size == 0) {
