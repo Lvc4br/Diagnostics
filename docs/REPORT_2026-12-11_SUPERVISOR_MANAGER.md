@@ -501,3 +501,21 @@ O protótipo foi redesenhado para usar um Named Pipe local exclusivo de bootstra
 O smoke foi refeito para o filho conectar ao pipe, receber o segredo, calcular HMAC de prova e devolvê-la pelo mesmo canal. Os testes também verificam falha fechada para argumentos/saídas inválidos.
 
 **Validação pendente:** [Runtime native POC 49302731168](https://github.com/Lvc4br/Diagnostics/actions/runs/49302731168). Ubuntu passou; Windows estava em execução. O helper ainda não é chamado pelo Runtime real e não autentica os frames v2. A decisão final de compatibilidade com Windows 7 e ambientes EGT continua em aberto.
+
+
+## 25. Primeiro kit Windows x64 validado e publicado — 14/12/2026
+
+A execução [Runtime native POC 49302957351](https://github.com/Lvc4br/Diagnostics/actions/runs/49302957351) concluiu com sucesso:
+- Windows x64: build, 5/5 testes CTest, instalação do SDK, teste do pacote, consumidor CMake, montagem e upload do kit;
+- Ubuntu x64: build, testes, instalação, consumidor CMake e pacote portátil.
+
+Artefato local publicado:
+- [diagnostics-local-test-kit-windows-x64](https://github.com/Lvc4br/Diagnostics/actions/runs/49302957351/artifacts/16760064236)
+- ID: `16760064236`
+- Tamanho: 1,052,612 bytes
+- SHA-256 do ZIP: `6aa22927651649340c897d0eb19a411fe1be386ced94b47323ae2c25fafeba9d`
+- Expiração indicada pelo GitHub: 28/12/2026.
+
+O kit contém Runtime DLL, Supervisor, Inspector e executáveis de teste; script PowerShell e guia do VS Code. O smoke do bootstrap agora usa Named Pipe com ACL e validação de PID; o segredo não é transmitido por argv, ambiente ou arquivo.
+
+Uma revisão adicional do script para verificar automaticamente o manifesto SHA-256 antes de executar os binários está sendo construída em [Runtime native POC 49303113904](https://github.com/Lvc4br/Diagnostics/actions/runs/49303113904). O artefato acima já permite teste manual pelo VS Code, mas não contém ainda essa verificação automática mais recente.
