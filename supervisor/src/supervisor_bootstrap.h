@@ -24,7 +24,9 @@ bool launch_child_with_secret(
     HANDLE child_stderr,
     std::uint8_t launch_secret[kLaunchSecretSize],
     HANDLE* out_process,
-    HANDLE* out_job) noexcept;
+    HANDLE* out_job,
+    DWORD* out_win32_error = nullptr,
+    const char** out_failure_stage = nullptr) noexcept;
 
 } // namespace diagnostics::ipc::bootstrap
 
