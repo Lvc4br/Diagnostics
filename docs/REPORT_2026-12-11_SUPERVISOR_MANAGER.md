@@ -532,3 +532,10 @@ A execução [Runtime native POC 49303113904](https://github.com/Lvc4br/Diagnost
 - Expiração indicada: 28/12/2026.
 
 A próxima melhoria de CI é executar o próprio `test-local.ps1` dentro do diretório já montado, antes de publicar o artefato, para validar o fluxo completo do kit e não apenas os executáveis individuais.
+
+
+### Integração de um clique com VS Code
+
+Adicionado `.vscode/tasks.json` ao kit. Após abrir a pasta extraída, o usuário pode executar **Terminal → Run Task → Diagnostics: executar testes locais**, sem digitar o comando PowerShell. O workflow também foi ampliado para executar o próprio `test-local.ps1` dentro do pacote montado, depois da verificação SHA-256, antes do upload do artefato.
+
+**Validação pendente:** [Runtime native POC 49303639616](https://github.com/Lvc4br/Diagnostics/actions/runs/49303639616). Essa execução deve confirmar tanto a montagem do ZIP quanto o funcionamento do runner distribuído.
