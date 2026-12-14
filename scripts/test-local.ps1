@@ -77,11 +77,17 @@ Invoke-NativeTest -Name "03-runtime-journal-recovery" -Executable $runtime -Argu
 $journal = Join-Path $runtimeData "events.bin"
 if (Test-Path -LiteralPath $journal -PathType Leaf) {
     $hashBefore = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-    $inspectorOutput = Invoke-NativeTest -Name "04-inspector-detects-corruption" -Executable $inspector -Arguments @($journal) -ExpectedExitCode 4
+    $inspectorLog = Join-Path $ResultsDirectory "04-inspector-detects-corruption.log"
+    $commandLine = '"' + $inspector + '" "' + $journal + '" > "' + $inspectorLog + '" 2>&1'
+    & $env:ComSpec /d /c $commandLine
+    $inspectorExit = $LASTEXITCODE
+    $inspectorOutput = Get-Content -LiteralPath $inspectorLog -Raw
     $hashAfter = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-    $inspectorPassed = ($hashBefore -eq $hashAfter) -and ($inspectorOutput -match "INVALID record") -and ($inspectorOutput -match "original file was not modified")
+    $inspectorPassed = ($inspectorExit -eq 4) -and ($hashBefore -eq $hashAfter) -and ($inspectorOutput -match "INVALID record") -and ($inspectorOutput -match "original file was not modified")
     $status = if ($inspectorPassed) { "PASS" } else { "FAIL" }
-    $results.Add([pscustomobject]@{Test="05-inspector-preserves-corrupt-journal";Status=$status;ExitCode=$null;ExpectedExitCode=$null;Log=(Join-Path $ResultsDirectory "04-inspector-detects-corruption.log");Detail="SHA256 antes/depois: $hashBefore / $hashAfter"})
+    $results.Add([pscustomobject]@{Test="04-inspector-detects-corruption";Status=$(if ($inspectorExit -eq 4) { "PASS" } else { "FAIL" });ExitCode=$inspectorExit;ExpectedExitCode=4;Log=$inspectorLog;Detail=$inspectorOutput})
+    $results.Add([pscustomobject]@{Test="05-inspector-preserves-corrupt-journal";Status=$status;ExitCode=$null;ExpectedExitCode=$null;Log=$inspectorLog;Detail="SHA256 antes/depois: $hashBefore / $hashAfter"})
+    Write-Host ("[{0}] 04-inspector-detects-corruption (exit={1}; esperado=4)" -f $(if ($inspectorExit -eq 4) { "PASS" } else { "FAIL" }),$inspectorExit)
     Write-Host "[$status] 05-inspector-preserves-corrupt-journal"
 } else {
     $results.Add([pscustomobject]@{Test="05-inspector-preserves-corrupt-journal";Status="SKIP";ExitCode=$null;ExpectedExitCode=$null;Log="";Detail="Journal ausente porque o teste Runtime não o produziu."})
