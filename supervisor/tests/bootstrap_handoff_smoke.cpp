@@ -4,6 +4,7 @@
 
 #include "ipc_crypto.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -113,8 +114,13 @@ int wmain(int argc, wchar_t** argv) {
         SecureZeroMemory(secret.data(), secret.size());
         return 3;
     }
-    SetHandleInformation(secret_write, HANDLE_FLAG_INHERIT, 0);
-    SetHandleInformation(output_read, HANDLE_FLAG_INHERIT, 0);
+    if (!SetHandleInformation(secret_write, HANDLE_FLAG_INHERIT, 0) ||
+        !SetHandleInformation(output_read, HANDLE_FLAG_INHERIT, 0)) {
+        CloseHandle(secret_read); CloseHandle(secret_write);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        SecureZeroMemory(secret.data(), secret.size());
+        return 4;
+    }
 
     SIZE_T attribute_bytes = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
