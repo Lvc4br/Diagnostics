@@ -6,6 +6,7 @@
 #include "ipc_crypto.h"
 
 #include <array>
+#include <cwchar>
 #include <string>
 #include <vector>
 
