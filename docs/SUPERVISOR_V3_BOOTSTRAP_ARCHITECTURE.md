@@ -65,6 +65,14 @@ The inherited-handle allowlist reduces accidental inheritance to unrelated child
 
 The design must not claim protection against those actors. Process ACLs, image trust/signature policy, handle lifetime minimization and secure memory clearing are defense-in-depth items for review.
 
+## 4.1 Child-process lifetime
+
+The bootstrap helper prototype now creates a Windows Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the launched child to it before delivering the secret, and returns both the process handle and job handle to the caller.
+
+The Runtime must retain the job handle for the entire Supervisor lifetime and close it during orderly shutdown. If the Runtime process crashes or exits and the job handle is closed by process teardown, Windows terminates the Supervisor child. If job creation, limit configuration or process assignment fails, the helper fails closed and does not leave a detached Supervisor.
+
+This policy can reject launch in environments where the host process is already constrained by an incompatible Job Object policy (notably nested-job restrictions on older Windows versions). In that case, authenticated Supervisor mode is unavailable; do not launch an untracked child as a fallback. Validate this behavior on Windows 7 SP1 and supported Server/desktop configurations.
+
 ## 5. Failure behavior
 
 - If RNG, pipe creation, handle-list setup, process creation, secret write/read, handshake or proof verification fails, authenticated Supervisor state is not established.
