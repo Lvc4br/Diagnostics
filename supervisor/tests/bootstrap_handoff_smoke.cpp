@@ -91,7 +91,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!CreatePipe(&output_read, &output_write, &inheritable, 0)) return 1;
     if (!DuplicateHandle(GetCurrentProcess(), output_write, GetCurrentProcess(),
             &stderr_handle, 0, TRUE, DUPLICATE_SAME_ACCESS)) {
-        CloseHandle(output_read); CloseHandle(output_write);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 1;
     }
     if (!SetHandleInformation(output_read, HANDLE_FLAG_INHERIT, 0)) {
@@ -103,7 +103,7 @@ int wmain(int argc, wchar_t** argv) {
     const DWORD executable_length = GetModuleFileNameW(
         nullptr, executable.data(), static_cast<DWORD>(executable.size()));
     if (executable_length == 0 || executable_length >= executable.size()) {
-        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 3;
     }
 
@@ -120,7 +120,7 @@ int wmain(int argc, wchar_t** argv) {
             secret.data(), &rejected_process, &rejected_job) ||
         rejected_process != nullptr || rejected_job != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
-        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 4;
     }
 
@@ -132,18 +132,18 @@ int wmain(int argc, wchar_t** argv) {
             secret.data(), &rejected_process, &rejected_job) ||
         rejected_process != nullptr || rejected_job != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
-        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 5;
     }
 
     secret.fill(0xaa);
     rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     if (diagnostics::ipc::bootstrap::launch_child_with_secret(
-            executable.data(), L"", output_write, null_handle,
+            executable.data(), L"", output_write, stderr_handle,
             secret.data(), &rejected_process, nullptr) ||
         rejected_process != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
-        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 6;
     }
 
@@ -152,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
     DWORD launch_error = ERROR_SUCCESS;
     const char* launch_stage = nullptr;
     const bool launched = diagnostics::ipc::bootstrap::launch_child_with_secret(
-        executable.data(), L"--child", output_write, null_handle,
+        executable.data(), L"--child", output_write, stderr_handle,
         secret.data(), &child_process, &child_job, &launch_error, &launch_stage);
     CloseHandle(output_write);
     CloseHandle(stderr_handle);
