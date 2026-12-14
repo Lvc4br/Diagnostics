@@ -358,3 +358,24 @@ O módulo isolado foi ampliado sem conectá-lo ao protocolo IPC:
 **CI ABI header smoke:** [49296873387](https://github.com/Lvc4br/Diagnostics/actions/runs/49296873387) — Windows MSVC x64, Windows MSVC x86 e Linux aprovados.
 
 Limites: o teste RNG confirma sucesso da chamada CNG, não a qualidade estatística do provedor; a comparação foi verificada funcionalmente, mas ainda requer revisão de código/assembly e análise de canal lateral nas arquiteturas suportadas. O módulo segue isolado, sem integração com handshake ou MAC de frames. A aprovação CI não comprova compatibilidade Windows 7, x86 do Runtime, máquinas EGT ou resistência a falhas físicas.
+
+
+## 18. Revisão do bootstrap de segredo — lacuna arquitetural identificada — 14/12/2026
+
+A inspeção do código real identificou que a integração atual não pode simplesmente receber HMAC:
+- API pública atual oferece `diag_supervisor_configure`, que conecta a um Supervisor já iniciado;
+- Runtime v2 envia frames com CRC32;
+- Supervisor recebe nome do pipe e diretório por argumentos de processo;
+- `diag_config` não contém caminho do executável Supervisor nem ciclo de vida de segredo;
+- não existe launcher confiável que compartilhe um segredo de sessão com os dois lados.
+
+Foi documentada a arquitetura proposta em [SUPERVISOR_V3_BOOTSTRAP_ARCHITECTURE.md](SUPERVISOR_V3_BOOTSTRAP_ARCHITECTURE.md):
+- Runtime inicia explicitamente o Supervisor correspondente;
+- segredo aleatório de 32 bytes via CNG;
+- entrega de uso único por anonymous pipe herdado, com STARTUPINFOEX e PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
+- segredo disponibilizado ao filho via standard input, nunca argv/environment/arquivo;
+- Named Pipe de eventos continua separado;
+- API v3 de start/launch será opt-in, sem alterar semântica v2;
+- falha de bootstrap deixa Runtime em journaling local e estado DEGRADED/UNKNOWN, sem fallback silencioso.
+
+**Estado:** revisão arquitetural e proposta de API documentadas; launcher, handoff e handshake ainda não implementados. A proposta exige revisão adicional de segurança de handles/processos e compatibilidade Windows antes da codificação.
