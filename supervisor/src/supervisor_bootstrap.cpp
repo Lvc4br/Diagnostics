@@ -54,7 +54,11 @@ bool launch_child_with_secret(
     HANDLE child_stderr,
     std::uint8_t launch_secret[kLaunchSecretSize],
     HANDLE* out_process,
-    HANDLE* out_job) noexcept {
+    HANDLE* out_job,
+    DWORD* out_win32_error,
+    const char** out_failure_stage) noexcept {
+    if (out_win32_error != nullptr) *out_win32_error = ERROR_SUCCESS;
+    if (out_failure_stage != nullptr) *out_failure_stage = nullptr;
     if (out_process != nullptr) *out_process = nullptr;
     if (out_job != nullptr) *out_job = nullptr;
     if (out_process == nullptr || out_job == nullptr) {
@@ -76,21 +80,28 @@ bool launch_child_with_secret(
     PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
     std::vector<std::uint8_t> attribute_storage;
     bool success = false;
+    const char* failure_stage = "argument_validation";
 
     SECURITY_ATTRIBUTES pipe_attributes{sizeof(pipe_attributes), nullptr, TRUE};
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_limits{};
     job_limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    failure_stage = "CreateJobObjectW";
     job_handle = CreateJobObjectW(nullptr, nullptr);
     if (job_handle == nullptr) goto cleanup;
+    failure_stage = "SetInformationJobObject";
     if (!SetInformationJobObject(job_handle, JobObjectExtendedLimitInformation,
             &job_limits, sizeof(job_limits))) goto cleanup;
 
+    failure_stage = "CreatePipe";
     if (!CreatePipe(&secret_read, &secret_write, &pipe_attributes, 0)) goto cleanup;
+    failure_stage = "SetHandleInformation";
     if (!SetHandleInformation(secret_write, HANDLE_FLAG_INHERIT, 0)) goto cleanup;
+    failure_stage = "BCryptGenRandom";
     if (!diagnostics::ipc::crypto::random_bytes(launch_secret, kLaunchSecretSize)) goto cleanup;
 
     {
         SIZE_T attribute_bytes = 0;
+        failure_stage = "InitializeProcThreadAttributeList(size)";
         InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
         if (attribute_bytes == 0) goto cleanup;
         try {
@@ -99,6 +110,7 @@ bool launch_child_with_secret(
             goto cleanup;
         }
         attributes = reinterpret_cast<PPROC_THREAD_ATTRIBUTE_LIST>(attribute_storage.data());
+        failure_stage = "InitializeProcThreadAttributeList";
         if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_bytes)) {
             attributes = nullptr;
             goto cleanup;
@@ -107,6 +119,7 @@ bool launch_child_with_secret(
 
     {
         HANDLE inherited_handles[] = {secret_read, child_stdout, child_stderr};
+        failure_stage = "UpdateProcThreadAttribute(HANDLE_LIST)";
         if (!UpdateProcThreadAttribute(
                 attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                 inherited_handles, sizeof(inherited_handles), nullptr, nullptr)) {
@@ -146,6 +159,7 @@ bool launch_child_with_secret(
         startup.lpAttributeList = attributes;
 
         PROCESS_INFORMATION process{};
+        failure_stage = "CreateProcessW";
         if (!CreateProcessW(executable_path, mutable_command.data(), nullptr, nullptr,
                 TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED,
                 nullptr, nullptr, &startup.StartupInfo, &process)) {
@@ -155,11 +169,14 @@ bool launch_child_with_secret(
         thread_handle = process.hThread;
     }
 
+    failure_stage = "AssignProcessToJobObject";
     if (!AssignProcessToJobObject(job_handle, process_handle)) goto cleanup;
     // Do not let the child execute or spawn descendants before job containment is active.
+    failure_stage = "ResumeThread";
     if (ResumeThread(thread_handle) == static_cast<DWORD>(-1)) goto cleanup;
     close_if_valid(thread_handle);
     close_if_valid(secret_read);
+    failure_stage = "write_secret_pipe";
     if (!write_secret(secret_write, launch_secret)) {
         TerminateProcess(process_handle, 0xD1A6);
         WaitForSingleObject(process_handle, 1000);
@@ -189,6 +206,9 @@ cleanup:
     SecureZeroMemory(attribute_storage.data(), attribute_storage.size());
     if (!success) {
         SecureZeroMemory(launch_secret, kLaunchSecretSize);
+        if (out_win32_error != nullptr)
+            *out_win32_error = failure_error == ERROR_SUCCESS ? ERROR_GEN_FAILURE : failure_error;
+        if (out_failure_stage != nullptr) *out_failure_stage = failure_stage;
         SetLastError(failure_error == ERROR_SUCCESS ? ERROR_GEN_FAILURE : failure_error);
     }
     return success;
