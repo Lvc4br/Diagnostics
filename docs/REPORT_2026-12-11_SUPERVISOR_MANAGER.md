@@ -475,3 +475,10 @@ Cobertura prevista do script:
 6. replay após reinício de Runtime/Supervisor.
 
 **Estado:** código do kit e workflow adicionados; CI do commit que gera o artefato ainda precisa concluir. O kit é Windows x64 experimental, não valida Windows 7, x86, Server ou hardware EGT. A criptografia CNG e o bootstrap ainda não estão integrados como autenticação das mensagens do protocolo v2. O script não instala serviços nem altera aplicações hospedeiras.
+
+
+### Diagnóstico da falha Windows no bootstrap
+
+A execução [Runtime native POC 49300933292](https://github.com/Lvc4br/Diagnostics/actions/runs/49300933292) confirmou que a falha do smoke ocorria na inicialização válida do filho, com Win32 error 87 (`ERROR_INVALID_PARAMETER`). Os testes de entradas inválidas passaram; os outros quatro testes nativos também passaram.
+
+Para localizar a chamada exata, o helper agora pode devolver o código Win32 e o estágio de falha sem imprimir dados sensíveis. O smoke registra o nome da operação (por exemplo, configuração de handles, criação do processo ou atribuição ao Job Object). Nova validação: [Runtime native POC 49301291332](https://github.com/Lvc4br/Diagnostics/actions/runs/49301291332), pendente. Não contornar erro de Job Object com processo filho sem contenção.
