@@ -65,6 +65,35 @@ jobs:
           cmake --build build/consumer --config Release --parallel
       - name: Create ZIP package
         run: cpack --config build/CPackConfig.cmake -C Release -B dist
+      - name: Assemble local Windows test kit
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'local-test-kit'
+          $bin = Join-Path $PWD 'build/Release'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $required = @('diagnostics_runtime.dll','diag_inspect.exe','runtime_smoke.exe','diagnostics_supervisor.exe','supervisor_smoke.exe','runtime_supervisor_smoke.exe','ipc_crypto_tests.exe','bootstrap_handoff_smoke.exe')
+          foreach ($name in $required) {
+            $source = Join-Path $bin $name
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Required test binary missing: $source" }
+            Copy-Item -LiteralPath $source -Destination $stage
+          }
+          Copy-Item 'scripts/test-local.ps1' $stage
+          Copy-Item 'docs/LOCAL_TEST_GUIDE.md' $stage
+          @("commit=$env:GITHUB_SHA",'platform=Windows x64',"built_utc=$([DateTime]::UtcNow.ToString('o'))",'purpose=experimental local test only') | Set-Content (Join-Path $stage 'BUILD-INFO.txt') -Encoding UTF8
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip') -Force
+
+      - name: Upload local Windows test kit
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-local-test-kit-windows-x64
+          path: dist/diagnostics-local-test-kit-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
