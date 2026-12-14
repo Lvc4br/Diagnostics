@@ -99,11 +99,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $runner = Join-Path $PWD 'local-test-kit/test-local.ps1'
-          $results = Join-Path $PWD 'local-test-kit/local-run-results'
+          $archive = Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip'
+          $verify = Join-Path $PWD 'local-test-kit-verify'
+          Expand-Archive -LiteralPath $archive -DestinationPath $verify -Force
+          $runner = Join-Path $verify 'test-local.ps1'
+          $results = Join-Path $verify 'local-run-results'
           & $runner -ResultsDirectory $results
           if ($LASTEXITCODE -ne 0) {
-            throw "The packaged local test runner failed with exit code $LASTEXITCODE"
+            throw "The extracted artifact test runner failed with exit code $LASTEXITCODE"
           }
 
       - name: Upload local Windows test kit
