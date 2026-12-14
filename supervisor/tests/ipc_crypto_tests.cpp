@@ -6,8 +6,10 @@
 #include <iostream>
 #include <string>
 
+using diagnostics::ipc::crypto::constant_time_equal;
 using diagnostics::ipc::crypto::hkdf_sha256;
 using diagnostics::ipc::crypto::hmac_sha256;
+using diagnostics::ipc::crypto::random_bytes;
 
 namespace {
 
@@ -29,7 +31,7 @@ bool decode_hex(const char* input, std::uint8_t* output, std::size_t output_size
 bool equal_hex(const std::uint8_t* actual, std::size_t size, const char* expected) {
     std::array<std::uint8_t, 1024> decoded{};
     return size <= decoded.size() && decode_hex(expected, decoded.data(), size) &&
-           std::memcmp(actual, decoded.data(), size) == 0;
+           constant_time_equal(actual, decoded.data(), size);
 }
 
 bool test_hmac_rfc4231_case1() {
@@ -71,7 +73,30 @@ bool test_bounds_and_failure_zeroing() {
     output.fill(0xaa);
     if (hmac_sha256(nullptr, 1, nullptr, 0, output.data())) return false;
     for (const auto value : output) if (value != 0) return false;
+
+    output.fill(0xaa);
+    if (hkdf_sha256(nullptr, 1, nullptr, 0, nullptr, 0,
+                    output.data(), output.size())) return false;
+    for (const auto value : output) if (value != 0) return false;
     return true;
+}
+
+bool test_random_bytes_api() {
+    std::array<std::uint8_t, 64> output{};
+    if (!random_bytes(output.data(), output.size())) return false;
+    return random_bytes(nullptr, 0) && !random_bytes(nullptr, 1);
+}
+
+bool test_constant_time_compare_contract() {
+    const std::array<std::uint8_t, 4> a{{0x10, 0x20, 0x30, 0x40}};
+    const std::array<std::uint8_t, 4> same{{0x10, 0x20, 0x30, 0x40}};
+    const std::array<std::uint8_t, 4> first_diff{{0x11, 0x20, 0x30, 0x40}};
+    const std::array<std::uint8_t, 4> last_diff{{0x10, 0x20, 0x30, 0x41}};
+    return constant_time_equal(a.data(), same.data(), a.size()) &&
+           !constant_time_equal(a.data(), first_diff.data(), a.size()) &&
+           !constant_time_equal(a.data(), last_diff.data(), a.size()) &&
+           constant_time_equal(nullptr, nullptr, 0) &&
+           !constant_time_equal(nullptr, a.data(), a.size());
 }
 
 } // namespace
@@ -89,6 +114,14 @@ int main() {
         std::cerr << "Crypto input bounds/failure behavior test failed\n";
         return 3;
     }
-    std::cout << "IPC crypto known-answer tests passed\n";
+    if (!test_random_bytes_api()) {
+        std::cerr << "CNG random bytes API test failed\n";
+        return 4;
+    }
+    if (!test_constant_time_compare_contract()) {
+        std::cerr << "Constant-time compare contract test failed\n";
+        return 5;
+    }
+    std::cout << "IPC crypto primitive tests passed\n";
     return 0;
 }
