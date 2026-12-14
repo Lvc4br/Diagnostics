@@ -137,8 +137,8 @@ bool hkdf_sha256(
     std::size_t previous_size = 0;
     std::uint8_t counter = 1;
     bool success = false;
+    std::vector<std::uint8_t> block_input;
     try {
-        std::vector<std::uint8_t> block_input;
         block_input.reserve(kSha256Size + info_size + 1);
         while (written < output_size) {
             block_input.clear();
@@ -167,12 +167,12 @@ bool hkdf_sha256(
             written += take;
             ++counter;
         }
-        clear_bytes(block_input.data(), block_input.size());
         success = true;
     } catch (...) {
         success = false;
     }
 
+    clear_bytes(block_input.data(), block_input.size());
     clear_bytes(pseudorandom_key, sizeof(pseudorandom_key));
     clear_bytes(previous_block, sizeof(previous_block));
     clear_bytes(zero_salt, sizeof(zero_salt));
