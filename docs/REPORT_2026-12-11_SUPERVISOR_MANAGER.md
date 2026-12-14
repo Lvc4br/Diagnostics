@@ -324,6 +324,18 @@ Escopo implementado:
 - limpeza de buffers temporários e saída em falha;
 - vetores conhecidos HMAC RFC 4231 e HKDF RFC 5869, além de testes de limites.
 
-**CI iniciado:** [Runtime native POC — run 49295945247](https://github.com/Lvc4br/Diagnostics/actions/runs/49295945247). No momento deste registro, os jobs Windows e Ubuntu estavam na fila; portanto, não há aprovação de compilação/teste a declarar.
+### Evidência CI e correção
 
-Este módulo ainda não está ligado ao Runtime ou Supervisor, não realiza handshake, não recebe/transporta o segredo e não autentica frames. É uma etapa isolada para validar primitivas criptográficas antes de alterar o protocolo. A implementação CNG precisa passar por revisão independente e testes adicionais, inclusive comportamento em sistemas Windows suportados.
+Execução [Runtime native POC — run 49295945247](https://github.com/Lvc4br/Diagnostics/actions/runs/49295945247):
+- Windows x64 compilou o módulo, o Supervisor e os executáveis de teste.
+- Os três testes preexistentes passaram: Named Pipe smoke, Runtime→Supervisor E2E e Runtime smoke.
+- O novo teste criptográfico passou pelos vetores HMAC RFC 4231 e HKDF RFC 5869, mas falhou no caso de entrada inválida porque a função HMAC retornava antes de zerar o buffer de saída.
+- Ubuntu x64 concluiu build, testes, instalação e consumer externo com sucesso; o módulo CNG é Windows-only.
+
+Correção aplicada depois dessa execução:
+- saída HMAC agora é zerada quando a função recebe ponteiro/tamanho inválido (quando o próprio buffer de saída existe);
+- buffer de expansão HKDF agora é limpo também no caminho de exceção.
+
+**Estado da validação:** a correção foi commitada, mas ainda não há execução CI posterior confirmando o teste corrigido. A execução acima permanece registrada como falha do novo teste; não declarar o módulo aprovado até uma nova execução passar.
+
+O módulo ainda não está ligado ao Runtime ou Supervisor, não realiza handshake, não recebe/transporta o segredo e não autentica frames. É uma etapa isolada para validar primitivas criptográficas antes de alterar o protocolo. A implementação CNG precisa passar por revisão independente e testes adicionais, inclusive comportamento em sistemas Windows suportados.
