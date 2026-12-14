@@ -277,7 +277,7 @@ O workflow:
 6. confere SHA-256 do pacote recebido e do backup independente;
 7. verifica que o Manager converte os dois eventos esperados e mantém o estado de proteção como UNKNOWN, pois o journal não comprova estado mais forte;
 8. verifica a autorização de exclusão sem executar qualquer exclusão;
-9. publica artefato de CI com journal e evidências recebidas/backup.
+9. publica artefato de CI com journal e evidências recebidas/backup. Artefato: [supervisor-manager-e2e-windows](https://github.com/Lvc4br/Diagnostics/actions/runs/49294482991/artifacts/16755715855), 1.190 bytes, SHA-256 do ZIP `98b2a6bf275e4f15d147169de1720b9973ab149a6d537a638c6d092855063179`.
 
 **Resultado:** todos os passos do job Windows x64 concluíram com sucesso. A primeira execução falhou apenas na impressão de um caractere Unicode não representável na página de código cp1252 do console Windows; a mensagem foi alterada para ASCII e a segunda execução passou integralmente.
 
