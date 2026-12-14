@@ -174,6 +174,7 @@ bool launch_child_with_secret(
     success = true;
 
 cleanup:
+    const DWORD failure_error = success ? ERROR_SUCCESS : GetLastError();
     close_if_valid(secret_read);
     close_if_valid(secret_write);
     close_if_valid(thread_handle);
@@ -186,7 +187,10 @@ cleanup:
     close_if_valid(job_handle);
     if (attributes != nullptr) DeleteProcThreadAttributeList(attributes);
     SecureZeroMemory(attribute_storage.data(), attribute_storage.size());
-    if (!success) SecureZeroMemory(launch_secret, kLaunchSecretSize);
+    if (!success) {
+        SecureZeroMemory(launch_secret, kLaunchSecretSize);
+        SetLastError(failure_error == ERROR_SUCCESS ? ERROR_GEN_FAILURE : failure_error);
+    }
     return success;
 }
 
