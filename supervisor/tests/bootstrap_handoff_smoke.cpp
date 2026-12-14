@@ -157,6 +157,8 @@ int wmain(int argc, wchar_t** argv) {
     CloseHandle(output_write);
     CloseHandle(null_handle);
     if (!launched) {
+        const DWORD error = GetLastError();
+        std::cerr << "Bootstrap launch failed; Win32 error=" << error << "\\n";
         CloseHandle(output_read);
         return 4;
     }
