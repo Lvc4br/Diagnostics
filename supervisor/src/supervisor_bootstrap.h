@@ -6,6 +6,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <cstddef>
 #include <cstdint>
 
 namespace diagnostics::ipc::bootstrap {
