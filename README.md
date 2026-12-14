@@ -45,6 +45,8 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Documentação
 
+- [Guia de teste local no VS Code (Windows x64)](docs/LOCAL_TEST_GUIDE.md)
+
 - [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
 - [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
 - [Especificação MVP do Supervisor](docs/SUPERVISOR_MVP_SPEC.md)
