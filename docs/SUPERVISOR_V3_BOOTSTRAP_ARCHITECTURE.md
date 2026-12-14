@@ -67,7 +67,7 @@ The design must not claim protection against those actors. Process ACLs, image t
 
 ## 4.1 Child-process lifetime
 
-The bootstrap helper prototype now creates a Windows Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the launched child to it before delivering the secret, and returns both the process handle and job handle to the caller.
+The bootstrap helper prototype now creates a Windows Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, creates the child suspended, assigns it to the Job before its first instruction executes, resumes it only after containment is active, and returns both process and Job handles to the caller.
 
 The Runtime must retain the job handle for the entire Supervisor lifetime and close it during orderly shutdown. If the Runtime process crashes or exits and the job handle is closed by process teardown, Windows terminates the Supervisor child. If job creation, limit configuration or process assignment fails, the helper fails closed and does not leave a detached Supervisor.
 
