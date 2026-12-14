@@ -379,3 +379,23 @@ Foi documentada a arquitetura proposta em [SUPERVISOR_V3_BOOTSTRAP_ARCHITECTURE.
 - falha de bootstrap deixa Runtime em journaling local e estado DEGRADED/UNKNOWN, sem fallback silencioso.
 
 **Estado:** revisão arquitetural e proposta de API documentadas; launcher, handoff e handshake ainda não implementados. A proposta exige revisão adicional de segurança de handles/processos e compatibilidade Windows antes da codificação.
+
+
+## 19. Smoke test de handoff por handle herdado — 14/12/2026
+
+Foi adicionado `supervisor/tests/bootstrap_handoff_smoke.cpp` como teste isolado da primitiva de bootstrap proposta:
+- processo pai gera segredo aleatório de 32 bytes com CNG;
+- cria anonymous pipe e restringe herança dos handles do pai;
+- cria processo filho com `STARTUPINFOEX` e `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`;
+- segredo é entregue exclusivamente pelo standard input herdado, não por argv, environment ou arquivo;
+- filho calcula HMAC-SHA-256 sobre um transcript de teste e devolve a prova pelo standard output;
+- pai compara a prova usando `constant_time_equal`, com timeout limitado;
+- standard error do filho é redirecionado para NUL; handles são fechados em todos os caminhos tratados.
+
+O alvo `bootstrap_handoff_smoke` e o teste CTest `supervisor_secret_handoff_smoke` são Windows-only e não fazem parte do pacote instalado do consumidor.
+
+**CI Runtime native POC:** [49297545852](https://github.com/Lvc4br/Diagnostics/actions/runs/49297545852) — Windows x64 e Ubuntu x64 aprovados. No Windows, configuração, compilação, CTest, instalação, teste do pacote e consumidor CMake externo passaram; o novo teste de handoff foi executado pelo CTest. No Ubuntu, build, testes, instalação, consumidor externo e pacote passaram.
+
+**CI Supervisor → Manager E2E:** [49297545755](https://github.com/Lvc4br/Diagnostics/actions/runs/49297545755) — Windows x64 aprovado novamente.
+
+Limites: este smoke prova o mecanismo de handoff por standard input/handle herdado no runner Windows moderno; não é ainda o launcher real do Runtime, não inicia `diagnostics_supervisor.exe`, não prova restrição contra todos os processos do mesmo usuário, não implementa handshake mútuo e não valida Windows 7/x86 ou máquinas EGT. O segredo de teste existe transitoriamente na memória dos processos e não é gravado pelo teste em arquivo/argv/environment.
