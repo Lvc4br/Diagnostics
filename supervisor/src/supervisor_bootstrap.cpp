@@ -161,7 +161,7 @@ bool launch_child_with_secret(
         PROCESS_INFORMATION process{};
         failure_stage = "CreateProcessW";
         if (!CreateProcessW(executable_path, mutable_command.data(), nullptr, nullptr,
-                TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED,
+                TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED,
                 nullptr, nullptr, &startup.StartupInfo, &process)) {
             goto cleanup;
         }
