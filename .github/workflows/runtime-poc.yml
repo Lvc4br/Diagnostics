@@ -81,6 +81,10 @@ jobs:
           }
           Copy-Item 'scripts/test-local.ps1' $stage
           Copy-Item 'docs/LOCAL_TEST_GUIDE.md' $stage
+          Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+            "$hash  $($_.Name)"
+          } | Set-Content (Join-Path $stage 'SHA256SUMS.txt') -Encoding ASCII
           @("commit=$env:GITHUB_SHA",'platform=Windows x64',"built_utc=$([DateTime]::UtcNow.ToString('o'))",'purpose=experimental local test only') | Set-Content (Join-Path $stage 'BUILD-INFO.txt') -Encoding UTF8
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip') -Force
