@@ -13,14 +13,15 @@ Este pacote permite executar os testes nativos do Diagnostics em um PC Windows s
 
 1. Baixe o artefato diagnostics-local-test-kit-windows-x64 na execução do workflow Runtime native POC.
 2. Extraia o ZIP para uma pasta local, por exemplo C:\Diagnostics-Test.
-3. Abra essa pasta no VS Code (File > Open Folder).
-4. Abra Terminal > New Terminal e selecione PowerShell.
-5. Execute:
+3. Opcional, confira os hashes SHA-256 listados em SHA256SUMS.txt. O próprio test-local.ps1 faz essa verificação antes de executar qualquer binário.
+4. Abra essa pasta no VS Code (File > Open Folder).
+5. Abra Terminal > New Terminal e selecione PowerShell.
+6. Execute:
 
        powershell -NoProfile -ExecutionPolicy Bypass -File .\test-local.ps1
 
-6. Aguarde o término. O script retorna código 0 se todos os testes passarem e 1 se algum teste falhar.
-7. Abra test-results\<data-hora>\REPORT.txt e summary.json. Cada teste também possui um arquivo .log.
+7. Aguarde o término. O script retorna código 0 se todos os testes passarem e 1 se algum teste falhar.
+8. Abra test-results\<data-hora>\REPORT.txt e summary.json. Cada teste também possui um arquivo .log.
 
 ## O que é testado
 
