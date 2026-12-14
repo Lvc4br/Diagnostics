@@ -482,3 +482,22 @@ Cobertura prevista do script:
 A execução [Runtime native POC 49300933292](https://github.com/Lvc4br/Diagnostics/actions/runs/49300933292) confirmou que a falha do smoke ocorria na inicialização válida do filho, com Win32 error 87 (`ERROR_INVALID_PARAMETER`). Os testes de entradas inválidas passaram; os outros quatro testes nativos também passaram.
 
 Para localizar a chamada exata, o helper agora pode devolver o código Win32 e o estágio de falha sem imprimir dados sensíveis. O smoke registra o nome da operação (por exemplo, configuração de handles, criação do processo ou atribuição ao Job Object). Nova validação: [Runtime native POC 49301291332](https://github.com/Lvc4br/Diagnostics/actions/runs/49301291332), pendente. Não contornar erro de Job Object com processo filho sem contenção.
+
+
+## 24. Mudança do transporte de bootstrap após falha Win32 87 — 14/12/2026
+
+O smoke mostrou que `CreateProcessW` retornava `ERROR_INVALID_PARAMETER (87)` ao combinar `STARTUPINFOEX` e `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` com os handles padrão de pipe/dispositivo. Não foi adotado fallback de herança irrestrita.
+
+O protótipo foi redesenhado para usar um Named Pipe local exclusivo de bootstrap:
+- nome aleatório por sessão, gerado por CNG;
+- DACL explícita para o SID do usuário atual;
+- `PIPE_REJECT_REMOTE_CLIENTS`;
+- Supervisor iniciado suspenso, sem herdar handles;
+- atribuição ao Job Object antes de `ResumeThread`;
+- Runtime verifica o PID conectado com `GetNamedPipeClientProcessId` contra o PID criado;
+- somente depois dessa verificação o segredo de 32 bytes é enviado pelo pipe;
+- o segredo não aparece em argv, ambiente ou arquivos.
+
+O smoke foi refeito para o filho conectar ao pipe, receber o segredo, calcular HMAC de prova e devolvê-la pelo mesmo canal. Os testes também verificam falha fechada para argumentos/saídas inválidos.
+
+**Validação pendente:** [Runtime native POC 49302731168](https://github.com/Lvc4br/Diagnostics/actions/runs/49302731168). Ubuntu passou; Windows estava em execução. O helper ainda não é chamado pelo Runtime real e não autentica os frames v2. A decisão final de compatibilidade com Windows 7 e ambientes EGT continua em aberto.
