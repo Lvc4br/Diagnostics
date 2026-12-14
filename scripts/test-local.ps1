@@ -78,12 +78,11 @@ $journal = Join-Path $runtimeData "events.bin"
 if (Test-Path -LiteralPath $journal -PathType Leaf) {
     $hashBefore = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
     $inspectorLog = Join-Path $ResultsDirectory "04-inspector-detects-corruption.log"
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $inspectorOutput = @(& $inspector $journal 2>&1)
-    $inspectorExit = $LASTEXITCODE
-    $ErrorActionPreference = $previousErrorActionPreference
-    $inspectorOutputText = ($inspectorOutput | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+    $inspectorStdout = Join-Path $ResultsDirectory "04-inspector.stdout.log"
+    $inspectorStderr = Join-Path $ResultsDirectory "04-inspector.stderr.log"
+    $inspectorProcess = Start-Process -FilePath $inspector -ArgumentList ('"' + $journal + '"') -Wait -PassThru -NoNewWindow -RedirectStandardOutput $inspectorStdout -RedirectStandardError $inspectorStderr
+    $inspectorExit = $inspectorProcess.ExitCode
+    $inspectorOutputText = (Get-Content -LiteralPath $inspectorStdout -Raw -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $inspectorStderr -Raw -ErrorAction SilentlyContinue)
     Set-Content -LiteralPath $inspectorLog -Value $inspectorOutputText -Encoding UTF8
     $hashAfter = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
     $inspectorPassed = ($inspectorExit -eq 4) -and ($hashBefore -eq $hashAfter) -and ($inspectorOutputText -match "INVALID record") -and ($inspectorOutputText -match "original file was not modified")
