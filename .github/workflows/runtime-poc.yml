@@ -82,9 +82,13 @@ jobs:
           }
           Copy-Item 'scripts/test-local.ps1' $stage
           Copy-Item 'docs/LOCAL_TEST_GUIDE.md' $stage
-          Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
+          $vscode = Join-Path $stage '.vscode'
+          New-Item -ItemType Directory -Force -Path $vscode | Out-Null
+          Copy-Item '.vscode/tasks.json' (Join-Path $vscode 'tasks.json')
+          Get-ChildItem -LiteralPath $stage -File -Recurse | Sort-Object FullName | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-            "$hash  $($_.Name)"
+            $relative = $_.FullName.Substring($stage.Length + 1)
+            "$hash  $relative"
           } | Set-Content (Join-Path $stage 'SHA256SUMS.txt') -Encoding ASCII
           @("commit=$env:GITHUB_SHA",'platform=Windows x64',"built_utc=$([DateTime]::UtcNow.ToString('o'))",'purpose=experimental local test only') | Set-Content (Join-Path $stage 'BUILD-INFO.txt') -Encoding UTF8
           New-Item -ItemType Directory -Force -Path dist | Out-Null
