@@ -307,3 +307,23 @@ A revisão também deixa explícito um requisito de arquitetura: não basta entr
 **Estado:** especificação e critérios de saída documentados; implementação criptográfica ainda não iniciada. O protocolo v2 atual continua usando SID + CRC32 e não deve ser descrito como autenticado criptograficamente.
 
 **Compatibilidade:** STARTUPINFOEX/PROC_THREAD_ATTRIBUTE_HANDLE_LIST, APIs CNG, Windows 7 SP1, x86 e versões Windows Server permanecem gates de validação. Nenhuma compatibilidade foi inferida apenas por macros de compilação.
+
+
+## 16. Primeiro módulo criptográfico isolado — HMAC/HKDF CNG — 14/12/2026
+
+Foi criado um módulo C++ experimental separado do protocolo v2:
+- interface interna em `supervisor/src/ipc_crypto.h`;
+- implementação CNG em `supervisor/src/ipc_crypto.cpp`;
+- testes independentes em `supervisor/tests/ipc_crypto_tests.cpp`;
+- alvo estático `diagnostics_ipc_crypto` e teste CTest `ipc_crypto_known_answer_tests`, ativados somente no Windows.
+
+Escopo implementado:
+- HMAC-SHA-256 usando Windows CNG;
+- HKDF-SHA-256 conforme RFC 5869, com limite de saída de 255 blocos SHA-256;
+- validação de ponteiros/tamanhos e falha fechada;
+- limpeza de buffers temporários e saída em falha;
+- vetores conhecidos HMAC RFC 4231 e HKDF RFC 5869, além de testes de limites.
+
+**CI iniciado:** [Runtime native POC — run 49295945247](https://github.com/Lvc4br/Diagnostics/actions/runs/49295945247). No momento deste registro, os jobs Windows e Ubuntu estavam na fila; portanto, não há aprovação de compilação/teste a declarar.
+
+Este módulo ainda não está ligado ao Runtime ou Supervisor, não realiza handshake, não recebe/transporta o segredo e não autentica frames. É uma etapa isolada para validar primitivas criptográficas antes de alterar o protocolo. A implementação CNG precisa passar por revisão independente e testes adicionais, inclusive comportamento em sistemas Windows suportados.
