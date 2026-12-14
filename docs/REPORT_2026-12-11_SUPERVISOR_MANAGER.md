@@ -284,3 +284,26 @@ O workflow:
 Também foram adicionados testes para troca de session ID após reconexão do Runtime e rejeição de session ID vazio. Matriz Manager aprovada: [run 49294165185](https://github.com/Lvc4br/Diagnostics/actions/runs/49294165185), seis jobs Windows/Ubuntu × Python 3.11/3.12/3.13.
 
 **Escopo da evidência:** demonstra integração funcional em Windows x64 controlado com journal produzido pelo binário C++ real. Não demonstra Win7, x86, estações EGT, perda física de energia/disco, autenticação criptográfica de sessão, transporte remoto, nem recuperação automática de corrupção.
+
+
+## 15. Contrato de implementação IPC v3 — autenticação criptográfica — 14/12/2026
+
+Foi adicionada a especificação [SUPERVISOR_IPC_V3_IMPLEMENTATION_CONTRACT.md](SUPERVISOR_IPC_V3_IMPLEMENTATION_CONTRACT.md), que transforma a proposta de autenticação em critérios verificáveis de implementação.
+
+Decisões formalizadas:
+- segredo aleatório de 256 bits por inicialização do Supervisor, compartilhado pelo bootstrap confiável do aplicativo com Runtime em memória e Supervisor por handle herdado protegido;
+- proibição explícita de segredo em linha de comando, variáveis de ambiente, arquivos comuns, logs ou journals;
+- CNG para geração aleatória e HMAC-SHA-256; HKDF-SHA-256 conforme RFC 5869 para derivação de chaves direcionais;
+- handshake mútuo com provas distintas e transcript completo;
+- codificação de wire frame explícita, independente de padding/layout de structs C++;
+- chaves direcionais Runtime→Supervisor e Supervisor→Runtime, MAC por frame e contadores IPC por direção;
+- separação entre contador de transporte por sessão e sequência persistente de eventos;
+- rejeição de downgrade para v2 e ausência de fallback silencioso;
+- exigência de deduplicação histórica antes de considerar a reconexão/replay completa;
+- testes vetoriais independentes, tampering, replay, reflexão, handoff truncado, falhas em cada fronteira de persistência e limites de recursos.
+
+A revisão também deixa explícito um requisito de arquitetura: não basta entregar o segredo ao processo Supervisor; o bootstrap confiável do host precisa provisionar a mesma chave ao Runtime em memória. Se a integração não puder oferecer esse bootstrap, o Runtime permanece operante com journal local, mas o canal Supervisor não pode declarar proteção NORMAL.
+
+**Estado:** especificação e critérios de saída documentados; implementação criptográfica ainda não iniciada. O protocolo v2 atual continua usando SID + CRC32 e não deve ser descrito como autenticado criptograficamente.
+
+**Compatibilidade:** STARTUPINFOEX/PROC_THREAD_ATTRIBUTE_HANDLE_LIST, APIs CNG, Windows 7 SP1, x86 e versões Windows Server permanecem gates de validação. Nenhuma compatibilidade foi inferida apenas por macros de compilação.
