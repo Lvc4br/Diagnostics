@@ -67,6 +67,11 @@ int main(int argc, char** argv) {
         ++expected;
         ++valid;
     }
+    if (in.gcount() != 0) {
+        std::cerr << "INVALID record: truncated tail at sequence " << expected
+                  << "; original file was not modified.\n";
+        return 4;
+    }
     if (!in.eof()) {
         std::cerr << "I/O error while reading journal.\n";
         return 5;
