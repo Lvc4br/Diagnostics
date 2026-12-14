@@ -519,3 +519,16 @@ Artefato local publicado:
 O kit contém Runtime DLL, Supervisor, Inspector e executáveis de teste; script PowerShell e guia do VS Code. O smoke do bootstrap agora usa Named Pipe com ACL e validação de PID; o segredo não é transmitido por argv, ambiente ou arquivo.
 
 Uma revisão adicional do script para verificar automaticamente o manifesto SHA-256 antes de executar os binários está sendo construída em [Runtime native POC 49303113904](https://github.com/Lvc4br/Diagnostics/actions/runs/49303113904). O artefato acima já permite teste manual pelo VS Code, mas não contém ainda essa verificação automática mais recente.
+
+
+### Versão atualizada do kit com verificação de integridade
+
+A execução [Runtime native POC 49303113904](https://github.com/Lvc4br/Diagnostics/actions/runs/49303113904) também passou em Windows x64 e Ubuntu x64, incluindo a montagem e publicação do kit com verificação automática do manifesto SHA-256 antes de executar qualquer binário.
+
+- [Kit atualizado](https://github.com/Lvc4br/Diagnostics/actions/runs/49303113904/artifacts/16757454694)
+- ID: `16757454694`
+- Tamanho: 1,052,911 bytes
+- SHA-256 do ZIP: `821fedad5232e802a1e37cf9b05f6ba224abc4156451dbc1b86e20e6727f9716`
+- Expiração indicada: 28/12/2026.
+
+A próxima melhoria de CI é executar o próprio `test-local.ps1` dentro do diretório já montado, antes de publicar o artefato, para validar o fluxo completo do kit e não apenas os executáveis individuais.
