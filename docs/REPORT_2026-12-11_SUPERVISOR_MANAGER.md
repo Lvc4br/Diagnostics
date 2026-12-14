@@ -445,3 +445,13 @@ Correções aplicadas:
 - criação do processo com `CREATE_SUSPENDED`, atribuição ao Job Object e somente depois `ResumeThread`, evitando execução do filho antes da contenção.
 
 **Nova validação:** [Runtime native POC 49299218167](https://github.com/Lvc4br/Diagnostics/actions/runs/49299218167) — pendente no momento deste registro. A falha anterior permanece documentada; não declarar o launcher aprovado até Windows compilar e executar os testes.
+
+
+## 22. Contratos de saída e propriedade do Job — 14/12/2026
+
+A API interna do launcher foi endurecida:
+- os ponteiros de saída de processo e Job são zerados independentemente quando fornecidos, inclusive se o outro ponteiro de saída for inválido;
+- falhas de entrada (caminho relativo, handle de stderr não herdável ou ponteiro de Job ausente) verificam limpeza do segredo e nulidade dos handles;
+- header declara explicitamente que o chamador deve manter o Job handle enquanto o filho existir; fechar o Job encerra o filho.
+
+A execução [Runtime native POC 49299451659](https://github.com/Lvc4br/Diagnostics/actions/runs/49299451659) estava na fila no momento deste registro. A validação Windows/Ubuntu permanece pendente; nenhuma aprovação final do launcher deve ser inferida da execução anterior que falhou na compilação.
