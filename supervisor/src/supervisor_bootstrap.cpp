@@ -1,0 +1,171 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include "supervisor_bootstrap.h"
+#include "ipc_crypto.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace diagnostics::ipc::bootstrap {
+namespace {
+
+bool is_absolute_path(const wchar_t* path) noexcept {
+    if (path == nullptr || path[0] == L'\0') return false;
+    if (path[0] == L'\\' && path[1] == L'\\') return true;
+    return ((path[0] >= L'A' && path[0] <= L'Z') ||
+            (path[0] >= L'a' && path[0] <= L'z')) &&
+           path[1] == L':' && (path[2] == L'\\' || path[2] == L'/');
+}
+
+bool inheritable_handle(HANDLE handle) noexcept {
+    DWORD flags = 0;
+    return handle != nullptr && handle != INVALID_HANDLE_VALUE &&
+           GetHandleInformation(handle, &flags) &&
+           (flags & HANDLE_FLAG_INHERIT) != 0;
+}
+
+void close_if_valid(HANDLE& handle) noexcept {
+    if (handle != nullptr && handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+    handle = nullptr;
+}
+
+bool write_secret(HANDLE pipe, const std::uint8_t* secret) noexcept {
+    DWORD offset = 0;
+    while (offset < kLaunchSecretSize) {
+        DWORD written = 0;
+        if (!WriteFile(pipe, secret + offset,
+                       static_cast<DWORD>(kLaunchSecretSize - offset),
+                       &written, nullptr) || written == 0) return false;
+        offset += written;
+    }
+    return true;
+}
+
+} // namespace
+
+bool launch_child_with_secret(
+    const wchar_t* executable_path,
+    const wchar_t* additional_arguments,
+    HANDLE child_stdout,
+    HANDLE child_stderr,
+    std::uint8_t launch_secret[kLaunchSecretSize],
+    HANDLE* out_process) noexcept {
+    if (out_process == nullptr || launch_secret == nullptr ||
+        !is_absolute_path(executable_path) ||
+        !inheritable_handle(child_stdout) || !inheritable_handle(child_stderr)) {
+        if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
+        return false;
+    }
+    *out_process = nullptr;
+    SecureZeroMemory(launch_secret, kLaunchSecretSize);
+
+    HANDLE secret_read = nullptr;
+    HANDLE secret_write = nullptr;
+    HANDLE process_handle = nullptr;
+    HANDLE thread_handle = nullptr;
+    PPROC_THREAD_ATTRIBUTE_LIST attributes = nullptr;
+    std::vector<std::uint8_t> attribute_storage;
+    bool success = false;
+
+    SECURITY_ATTRIBUTES pipe_attributes{sizeof(pipe_attributes), nullptr, TRUE};
+    if (!CreatePipe(&secret_read, &secret_write, &pipe_attributes, 0)) goto cleanup;
+    if (!SetHandleInformation(secret_write, HANDLE_FLAG_INHERIT, 0)) goto cleanup;
+    if (!diagnostics::ipc::crypto::random_bytes(launch_secret, kLaunchSecretSize)) goto cleanup;
+
+    {
+        SIZE_T attribute_bytes = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
+        if (attribute_bytes == 0) goto cleanup;
+        try {
+            attribute_storage.resize(attribute_bytes);
+        } catch (...) {
+            goto cleanup;
+        }
+        attributes = reinterpret_cast<PPROC_THREAD_ATTRIBUTE_LIST>(attribute_storage.data());
+        if (!InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_bytes)) {
+            attributes = nullptr;
+            goto cleanup;
+        }
+    }
+
+    {
+        HANDLE inherited_handles[] = {secret_read, child_stdout, child_stderr};
+        if (!UpdateProcThreadAttribute(
+                attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                inherited_handles, sizeof(inherited_handles), nullptr, nullptr)) {
+            goto cleanup;
+        }
+    }
+
+    {
+        std::wstring command_line;
+        try {
+            command_line.reserve(std::wcslen(executable_path) +
+                (additional_arguments ? std::wcslen(additional_arguments) : 0) + 4);
+            command_line.push_back(L'"');
+            command_line.append(executable_path);
+            command_line.push_back(L'"');
+            if (additional_arguments != nullptr && additional_arguments[0] != L'\0') {
+                command_line.push_back(L' ');
+                command_line.append(additional_arguments);
+            }
+        } catch (...) {
+            goto cleanup;
+        }
+        std::vector<wchar_t> mutable_command;
+        try {
+            mutable_command.assign(command_line.begin(), command_line.end());
+            mutable_command.push_back(L'\0');
+        } catch (...) {
+            goto cleanup;
+        }
+
+        STARTUPINFOEXW startup{};
+        startup.StartupInfo.cb = sizeof(startup);
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        startup.StartupInfo.hStdInput = secret_read;
+        startup.StartupInfo.hStdOutput = child_stdout;
+        startup.StartupInfo.hStdError = child_stderr;
+        startup.lpAttributeList = attributes;
+
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(executable_path, mutable_command.data(), nullptr, nullptr,
+                TRUE, EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                nullptr, nullptr, &startup.StartupInfo, &process)) {
+            goto cleanup;
+        }
+        process_handle = process.hProcess;
+        thread_handle = process.hThread;
+    }
+
+    close_if_valid(secret_read);
+    if (!write_secret(secret_write, launch_secret)) {
+        TerminateProcess(process_handle, 0xD1A6);
+        WaitForSingleObject(process_handle, 1000);
+        goto cleanup;
+    }
+    close_if_valid(secret_write);
+    close_if_valid(thread_handle);
+    *out_process = process_handle;
+    process_handle = nullptr;
+    success = true;
+
+cleanup:
+    close_if_valid(secret_read);
+    close_if_valid(secret_write);
+    close_if_valid(thread_handle);
+    if (process_handle != nullptr) {
+        TerminateProcess(process_handle, 0xD1A6);
+        WaitForSingleObject(process_handle, 1000);
+        close_if_valid(process_handle);
+    }
+    if (attributes != nullptr) DeleteProcThreadAttributeList(attributes);
+    SecureZeroMemory(attribute_storage.data(), attribute_storage.size());
+    if (!success) SecureZeroMemory(launch_secret, kLaunchSecretSize);
+    return success;
+}
+
+} // namespace diagnostics::ipc::bootstrap
