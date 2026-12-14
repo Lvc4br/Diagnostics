@@ -23,7 +23,7 @@ ALLOWED_SEVERITIES = {1, 2, 3, 4}
 
 
 class SupervisorImportError(ValueError):
-    """Raised when a Supervisor journal is not a valid complete v1 journal."""
+    """Raised when a Supervisor journal is not a valid complete v2 journal."""
 
 
 def supervisor_journal_to_dossier(
@@ -44,7 +44,6 @@ def supervisor_journal_to_dossier(
 
     events: list[dict[str, Any]] = []
     seen_events: set[bytes] = set()
-    seen_sessions: set[bytes] = set()
     instance_id: bytes | None = None
     expected_sequence = 1
     for offset in range(0, len(raw), FRAME.size):
@@ -64,14 +63,15 @@ def supervisor_journal_to_dossier(
             instance_id = frame_instance
         elif frame_instance != instance_id:
             raise SupervisorImportError("journal mixes multiple Runtime instances")
-        if session_id in seen_sessions or sequence != expected_sequence:
-            raise SupervisorImportError("duplicate session or non-contiguous Runtime sequence")
+        # A session ID identifies the IPC connection, not an individual event.
+        # Many consecutive events are expected to share the same session ID.
+        if sequence != expected_sequence:
+            raise SupervisorImportError("non-contiguous Runtime sequence")
         expected_identity_tail = int.from_bytes(frame_instance[8:], "little") ^ sequence
         if event_id[:8] != frame_instance[:8] or event_id[8:] != struct.pack("<Q", expected_identity_tail):
             raise SupervisorImportError("event identity does not match Runtime sequence")
         if event_id in seen_events:
             raise SupervisorImportError("duplicate Supervisor event id")
-        seen_sessions.add(session_id)
         seen_events.add(event_id)
         expected_sequence += 1
         if timestamp_ms <= 0 or event_code not in ALLOWED_EVENT_CODES:
