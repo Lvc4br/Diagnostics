@@ -1,5 +1,6 @@
 param([string]$ResultsDirectory = "")
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $false
 $kitRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $manifest = Join-Path $kitRoot "SHA256SUMS.txt"
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
