@@ -8,6 +8,16 @@ namespace diagnostics::ipc::crypto {
 constexpr std::size_t kSha256Size = 32;
 constexpr std::size_t kHkdfSha256MaxOutput = 255 * kSha256Size;
 
+// Windows CNG system-preferred RNG. On failure, a valid output buffer is zeroed.
+bool random_bytes(std::uint8_t* output, std::size_t output_size) noexcept;
+
+// Compares equal-length byte strings without data-dependent early exit.
+// Length is public metadata and is checked before reading either buffer.
+bool constant_time_equal(
+    const std::uint8_t* left,
+    const std::uint8_t* right,
+    std::size_t size) noexcept;
+
 // Windows CNG-backed HMAC-SHA-256. Returns false on invalid input or CNG failure.
 // Input and output buffers must not overlap. No secret material is persisted.
 bool hmac_sha256(
