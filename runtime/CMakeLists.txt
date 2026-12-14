@@ -83,6 +83,17 @@ set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 include(CPack)
 
 if(WIN32)
+  # Isolated CNG-backed primitives; not yet wired into the v2 IPC protocol.
+  add_library(diagnostics_ipc_crypto STATIC ../supervisor/src/ipc_crypto.cpp)
+  target_compile_definitions(diagnostics_ipc_crypto PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
+  target_compile_options(diagnostics_ipc_crypto PRIVATE /W4 /permissive-)
+  target_link_libraries(diagnostics_ipc_crypto PUBLIC bcrypt)
+  add_executable(ipc_crypto_tests ../supervisor/tests/ipc_crypto_tests.cpp)
+  target_include_directories(ipc_crypto_tests PRIVATE ../supervisor/src)
+  target_link_libraries(ipc_crypto_tests PRIVATE diagnostics_ipc_crypto)
+  target_compile_options(ipc_crypto_tests PRIVATE /W4 /permissive-)
+  add_test(NAME ipc_crypto_known_answer_tests COMMAND ipc_crypto_tests)
+
   add_executable(diagnostics_supervisor ../supervisor/src/supervisor.cpp)
   target_compile_definitions(diagnostics_supervisor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
