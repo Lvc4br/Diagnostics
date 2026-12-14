@@ -95,6 +95,13 @@ if(WIN32)
   target_compile_options(ipc_crypto_tests PRIVATE /W4 /permissive-)
   add_test(NAME ipc_crypto_known_answer_tests COMMAND ipc_crypto_tests)
 
+  add_executable(bootstrap_handoff_smoke ../supervisor/tests/bootstrap_handoff_smoke.cpp)
+  target_include_directories(bootstrap_handoff_smoke PRIVATE ../supervisor/src)
+  target_link_libraries(bootstrap_handoff_smoke PRIVATE diagnostics_ipc_crypto)
+  target_compile_definitions(bootstrap_handoff_smoke PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
+  target_compile_options(bootstrap_handoff_smoke PRIVATE /W4 /permissive-)
+  add_test(NAME supervisor_secret_handoff_smoke COMMAND bootstrap_handoff_smoke)
+
   add_executable(diagnostics_supervisor ../supervisor/src/supervisor.cpp)
   target_compile_definitions(diagnostics_supervisor PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_compile_options(diagnostics_supervisor PRIVATE /W4 /permissive-)
