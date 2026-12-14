@@ -49,12 +49,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $journal = Join-Path $PWD 'package-smoke-data/events.bin'
           $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-          $previousErrorActionPreference = $ErrorActionPreference
-          $ErrorActionPreference = 'Continue'
-          $inspection = @(& "package-root/bin/diag_inspect.exe" $journal 2>&1)
-          $inspectionExit = $LASTEXITCODE
-          $ErrorActionPreference = $previousErrorActionPreference
-          $inspectionText = ($inspection | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+          $inspectionStdout = Join-Path $PWD 'inspector.stdout.log'
+          $inspectionStderr = Join-Path $PWD 'inspector.stderr.log'
+          $inspectorProcess = Start-Process -FilePath "package-root/bin/diag_inspect.exe" -ArgumentList ('"' + $journal + '"') -Wait -PassThru -NoNewWindow -RedirectStandardOutput $inspectionStdout -RedirectStandardError $inspectionStderr
+          $inspectionExit = $inspectorProcess.ExitCode
+          $inspectionText = (Get-Content -LiteralPath $inspectionStdout -Raw -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $inspectionStderr -Raw -ErrorAction SilentlyContinue)
           if ($inspectionExit -ne 4 -or $inspectionText -notmatch 'INVALID record') {
             throw "Inspector did not reject the deliberately truncated journal. Exit=$inspectionExit Output=$inspectionText"
           }
