@@ -73,7 +73,7 @@ jobs:
           assert manager.verify_deletion_authorization(token, stored)
           assert journal.exists(), "Authorization verification must not delete source data"
 
-          print("Supervisor → Manager E2E passed")
+          print("Supervisor to Manager E2E passed")
           print(f"events={len(dossier['events'])}")
           print(f"source_sha256={original_hash}")
           print(f"package_sha256={result['package_sha256']}")
