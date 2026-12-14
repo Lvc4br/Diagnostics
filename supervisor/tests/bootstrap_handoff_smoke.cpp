@@ -113,7 +113,7 @@ int wmain(int argc, wchar_t** argv) {
     std::array<std::uint8_t, diagnostics::ipc::crypto::kSha256Size> expected{};
     std::array<std::uint8_t, diagnostics::ipc::crypto::kSha256Size> actual{};
 
-    // Invalid bootstrap inputs must fail closed, clear secret output and null the process handle.
+    // Invalid inputs fail closed; the helper also binds the child to a kill-on-close job.
     secret.fill(0xaa);
     HANDLE rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     HANDLE rejected_job = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
