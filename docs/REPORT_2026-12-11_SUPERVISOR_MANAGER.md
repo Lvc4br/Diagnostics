@@ -550,3 +550,8 @@ Causa: `diag_inspect` validava registros completos, porém aceitava silenciosame
 Correção commitada em `runtime/tools/diag_inspect.cpp`: se a última leitura termina com quantidade parcial de bytes, o Inspector retorna erro 4 e informa que a cauda está truncada, sem alterar o arquivo. Isso permite que o runner confirme também o hash SHA-256 antes/depois.
 
 Nova validação de build, CTest e execução do ZIP extraído pendente após commit `5cfc3ede`.
+
+
+### Ajuste do runner PowerShell para códigos de saída esperados
+
+A execução do pacote mostrou que PowerShell 7 pode transformar o código não zero esperado do Inspector em erro terminante antes de o script capturar `$LASTEXITCODE`. O runner e o teste de pacote agora definem explicitamente `$PSNativeCommandUseErrorActionPreference = $false`, para comparar o código de saída sem interromper o fluxo. Nova CI: [Runtime native POC 49304769554](https://github.com/Lvc4br/Diagnostics/actions/runs/49304769554), pendente.
