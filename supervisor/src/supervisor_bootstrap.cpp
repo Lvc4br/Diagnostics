@@ -54,13 +54,16 @@ bool launch_child_with_secret(
     HANDLE child_stderr,
     std::uint8_t launch_secret[kLaunchSecretSize],
     HANDLE* out_process) noexcept {
-    if (out_process == nullptr || launch_secret == nullptr ||
-        !is_absolute_path(executable_path) ||
-        !inheritable_handle(child_stdout) || !inheritable_handle(child_stderr)) {
+    if (out_process == nullptr) {
         if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
         return false;
     }
     *out_process = nullptr;
+    if (launch_secret == nullptr || !is_absolute_path(executable_path) ||
+        !inheritable_handle(child_stdout) || !inheritable_handle(child_stderr)) {
+        if (launch_secret != nullptr) SecureZeroMemory(launch_secret, kLaunchSecretSize);
+        return false;
+    }
     SecureZeroMemory(launch_secret, kLaunchSecretSize);
 
     HANDLE secret_read = nullptr;
