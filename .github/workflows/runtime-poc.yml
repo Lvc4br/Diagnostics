@@ -43,6 +43,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
           & "package-root/bin/runtime_smoke.exe" "$PWD/package-smoke-data"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $journal = Join-Path $PWD 'package-smoke-data/events.bin'
