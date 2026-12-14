@@ -90,6 +90,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $PWD 'dist/diagnostics-local-test-kit-windows-x64.zip') -Force
 
+      - name: Execute packaged local test runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = Join-Path $PWD 'local-test-kit/test-local.ps1'
+          $results = Join-Path $PWD 'local-test-kit/local-run-results'
+          & $runner -ResultsDirectory $results
+          if ($LASTEXITCODE -ne 0) {
+            throw "The packaged local test runner failed with exit code $LASTEXITCODE"
+          }
+
       - name: Upload local Windows test kit
         if: always() && runner.os == 'Windows' && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
