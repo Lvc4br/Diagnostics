@@ -116,10 +116,11 @@ int wmain(int argc, wchar_t** argv) {
     // Invalid bootstrap inputs must fail closed, clear secret output and null the process handle.
     secret.fill(0xaa);
     HANDLE rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
+    HANDLE rejected_job = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     if (diagnostics::ipc::bootstrap::launch_child_with_secret(
             L"relative\\\\supervisor.exe", L"", output_write, null_handle,
-            secret.data(), &rejected_process) ||
-        rejected_process != nullptr ||
+            secret.data(), &rejected_process, &rejected_job) ||
+        rejected_process != nullptr || rejected_job != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
         CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
         return 4;
@@ -127,19 +128,21 @@ int wmain(int argc, wchar_t** argv) {
 
     secret.fill(0xaa);
     rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
+    rejected_job = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     if (diagnostics::ipc::bootstrap::launch_child_with_secret(
             executable.data(), L"", output_write, nullptr,
-            secret.data(), &rejected_process) ||
-        rejected_process != nullptr ||
+            secret.data(), &rejected_process, &rejected_job) ||
+        rejected_process != nullptr || rejected_job != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
         CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
         return 5;
     }
 
     HANDLE child_process = nullptr;
+    HANDLE child_job = nullptr;
     const bool launched = diagnostics::ipc::bootstrap::launch_child_with_secret(
         executable.data(), L"--child", output_write, null_handle,
-        secret.data(), &child_process);
+        secret.data(), &child_process, &child_job);
     CloseHandle(output_write);
     CloseHandle(null_handle);
     if (!launched) {
@@ -161,6 +164,7 @@ int wmain(int argc, wchar_t** argv) {
     const bool exited = wait == WAIT_OBJECT_0 &&
         GetExitCodeProcess(child_process, &exit_code) && exit_code == 0;
     CloseHandle(child_process);
+    if (child_job != nullptr) CloseHandle(child_job);
 
     const bool match = proof_received && exited &&
         diagnostics::ipc::crypto::constant_time_equal(
