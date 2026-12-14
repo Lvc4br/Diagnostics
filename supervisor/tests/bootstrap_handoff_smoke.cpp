@@ -87,17 +87,15 @@ int wmain(int argc, wchar_t** argv) {
 
     SECURITY_ATTRIBUTES inheritable{sizeof(inheritable), nullptr, TRUE};
     HANDLE output_read = nullptr, output_write = nullptr;
-    HANDLE null_handle = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-        &inheritable, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (null_handle == INVALID_HANDLE_VALUE ||
-        !CreatePipe(&output_read, &output_write, &inheritable, 0)) {
-        if (output_read) CloseHandle(output_read);
-        if (output_write) CloseHandle(output_write);
-        if (null_handle != INVALID_HANDLE_VALUE) CloseHandle(null_handle);
+    HANDLE stderr_handle = nullptr;
+    if (!CreatePipe(&output_read, &output_write, &inheritable, 0)) return 1;
+    if (!DuplicateHandle(GetCurrentProcess(), output_write, GetCurrentProcess(),
+            &stderr_handle, 0, TRUE, DUPLICATE_SAME_ACCESS)) {
+        CloseHandle(output_read); CloseHandle(output_write);
         return 1;
     }
     if (!SetHandleInformation(output_read, HANDLE_FLAG_INHERIT, 0)) {
-        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(null_handle);
+        CloseHandle(output_read); CloseHandle(output_write); CloseHandle(stderr_handle);
         return 2;
     }
 
@@ -118,7 +116,7 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE rejected_process = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     HANDLE rejected_job = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(1));
     if (diagnostics::ipc::bootstrap::launch_child_with_secret(
-            L"relative\\\\supervisor.exe", L"", output_write, null_handle,
+            L"relative\\\\supervisor.exe", L"", output_write, stderr_handle,
             secret.data(), &rejected_process, &rejected_job) ||
         rejected_process != nullptr || rejected_job != nullptr ||
         !std::all_of(secret.begin(), secret.end(), [](std::uint8_t b) { return b == 0; })) {
@@ -157,7 +155,7 @@ int wmain(int argc, wchar_t** argv) {
         executable.data(), L"--child", output_write, null_handle,
         secret.data(), &child_process, &child_job, &launch_error, &launch_stage);
     CloseHandle(output_write);
-    CloseHandle(null_handle);
+    CloseHandle(stderr_handle);
     if (!launched) {
         const DWORD error = GetLastError();
         std::cerr << "Bootstrap launch failed; Win32 error=" << error
