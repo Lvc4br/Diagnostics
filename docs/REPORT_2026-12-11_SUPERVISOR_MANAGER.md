@@ -339,3 +339,22 @@ Correção aplicada depois dessa execução:
 **Estado da validação:** a correção foi commitada, mas ainda não há execução CI posterior confirmando o teste corrigido. A execução acima permanece registrada como falha do novo teste; não declarar o módulo aprovado até uma nova execução passar.
 
 O módulo ainda não está ligado ao Runtime ou Supervisor, não realiza handshake, não recebe/transporta o segredo e não autentica frames. É uma etapa isolada para validar primitivas criptográficas antes de alterar o protocolo. A implementação CNG precisa passar por revisão independente e testes adicionais, inclusive comportamento em sistemas Windows suportados.
+
+
+## 17. Expansão das primitivas CNG e CI — 14/12/2026
+
+O módulo isolado foi ampliado sem conectá-lo ao protocolo IPC:
+- `random_bytes`: geração com `BCryptGenRandom` e `BCRYPT_USE_SYSTEM_PREFERRED_RNG`;
+- `constant_time_equal`: comparação de bytes com acumulador volátil e sem saída antecipada dependente do conteúdo;
+- HKDF agora zera a saída em falhas de validação quando o tamanho declarado está dentro do limite e o buffer de saída foi fornecido;
+- testes para API RNG, comparação igual/diferente (diferença no primeiro e último byte), ponteiros inválidos, limites e zeragem em falha.
+
+**CI Runtime native POC:** [49296859965](https://github.com/Lvc4br/Diagnostics/actions/runs/49296859965) — Windows x64 e Ubuntu x64 concluíram com sucesso. No Windows, o alvo CNG compilou e os testes CTest passaram; no Ubuntu, os testes existentes, instalação do pacote e consumidor CMake externo passaram.
+
+**CI Supervisor → Manager E2E:** [49296860040](https://github.com/Lvc4br/Diagnostics/actions/runs/49296860040) — Windows x64 concluiu com sucesso, incluindo compilação nativa, execução real Runtime → Supervisor, importação do journal binário pelo Manager e preservação das evidências.
+
+**CI Manager:** [49296860259](https://github.com/Lvc4br/Diagnostics/actions/runs/49296860259) — 6/6 combinações Windows/Ubuntu × Python 3.11/3.12/3.13 aprovadas.
+
+**CI ABI header smoke:** [49296873387](https://github.com/Lvc4br/Diagnostics/actions/runs/49296873387) — Windows MSVC x64, Windows MSVC x86 e Linux aprovados.
+
+Limites: o teste RNG confirma sucesso da chamada CNG, não a qualidade estatística do provedor; a comparação foi verificada funcionalmente, mas ainda requer revisão de código/assembly e análise de canal lateral nas arquiteturas suportadas. O módulo segue isolado, sem integração com handshake ou MAC de frames. A aprovação CI não comprova compatibilidade Windows 7, x86 do Runtime, máquinas EGT ou resistência a falhas físicas.
