@@ -78,10 +78,10 @@ bool launch_child_with_secret(
     bool success = false;
 
     SECURITY_ATTRIBUTES pipe_attributes{sizeof(pipe_attributes), nullptr, TRUE};
-    job_handle = CreateJobObjectW(nullptr, nullptr);
-    if (job_handle == nullptr) goto cleanup;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_limits{};
     job_limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    job_handle = CreateJobObjectW(nullptr, nullptr);
+    if (job_handle == nullptr) goto cleanup;
     if (!SetInformationJobObject(job_handle, JobObjectExtendedLimitInformation,
             &job_limits, sizeof(job_limits))) goto cleanup;
 
