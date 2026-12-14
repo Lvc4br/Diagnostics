@@ -85,7 +85,9 @@ include(CPack)
 if(WIN32)
   # Isolated CNG-backed primitives; not yet wired into the v2 IPC protocol.
   # This target is a security experiment and is not installed in the consumer SDK.
-  add_library(diagnostics_ipc_crypto STATIC ../supervisor/src/ipc_crypto.cpp)
+  add_library(diagnostics_ipc_crypto STATIC
+    ../supervisor/src/ipc_crypto.cpp
+    ../supervisor/src/supervisor_bootstrap.cpp)
   target_compile_definitions(diagnostics_ipc_crypto PRIVATE _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_compile_options(diagnostics_ipc_crypto PRIVATE /W4 /permissive-)
   target_link_libraries(diagnostics_ipc_crypto PUBLIC bcrypt)
