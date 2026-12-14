@@ -61,6 +61,24 @@ class SupervisorImportTests(unittest.TestCase):
                 device_id=str(uuid.uuid4()),
             )
 
+    def test_allows_session_change_after_runtime_reconnect(self):
+        instance = uuid.uuid4().bytes
+        first_session, second_session = uuid.uuid4().bytes, uuid.uuid4().bytes
+        dossier = supervisor_journal_to_dossier(
+            frame(instance=instance, session=first_session, sequence=1) +
+            frame(instance=instance, session=second_session, sequence=2),
+            device_id=str(uuid.uuid4()),
+        )
+        self.assertEqual(len(dossier["events"]), 2)
+
+    def test_rejects_empty_session_identity(self):
+        instance = uuid.uuid4().bytes
+        with self.assertRaises(SupervisorImportError):
+            supervisor_journal_to_dossier(
+                frame(instance=instance, session=bytes(16), sequence=1),
+                device_id=str(uuid.uuid4()),
+            )
+
     def test_imports_multiple_events_with_contiguous_runtime_sequences(self):
         instance = uuid.uuid4().bytes
         session = uuid.uuid4().bytes
