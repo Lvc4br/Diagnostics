@@ -428,3 +428,6 @@ O helper agora também cria um Windows Job Object com `JOB_OBJECT_LIMIT_KILL_ON_
 O smoke verifica que os handles de saída do helper ficam nulos em entradas inválidas e que a inicialização válida retorna os handles de processo/Job. A revisão de compatibilidade com processos hospedeiros já inseridos em Job Objects permanece pendente.
 
 **CI atualizado:** [Runtime native POC — 49298787215](https://github.com/Lvc4br/Diagnostics/actions/runs/49298787215), [Supervisor → Manager E2E — 49298787374](https://github.com/Lvc4br/Diagnostics/actions/runs/49298787374). Ambos estavam pendentes no momento desta atualização; Ubuntu da execução anterior [49298315688](https://github.com/Lvc4br/Diagnostics/actions/runs/49298315688) passou, mas não incluía o último reforço do Job Object.
+
+
+O helper foi reforçado para criar o processo com `CREATE_SUSPENDED`, atribuí-lo ao Job Object e somente então executar `ResumeThread`. Isso evita que o filho execute código ou tente criar descendentes antes de a contenção por Job estar ativa. A execução CI para esse último ajuste está em andamento; a aprovação anterior do handoff não cobre esta mudança.
