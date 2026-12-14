@@ -455,3 +455,23 @@ A API interna do launcher foi endurecida:
 - header declara explicitamente que o chamador deve manter o Job handle enquanto o filho existir; fechar o Job encerra o filho.
 
 A execução [Runtime native POC 49299451659](https://github.com/Lvc4br/Diagnostics/actions/runs/49299451659) estava na fila no momento deste registro. A validação Windows/Ubuntu permanece pendente; nenhuma aprovação final do launcher deve ser inferida da execução anterior que falhou na compilação.
+
+
+## 23. Preparação do teste local no VS Code — 14/12/2026
+
+Criado o primeiro kit pré-compilado de teste local para Windows x64, para permitir que o responsável técnico execute testes em seu PC sem instalar CMake, Visual Studio, compilador ou Python.
+
+Arquivos adicionados:
+- `scripts/test-local.ps1`: executa testes nativos, registra logs individuais e gera `REPORT.txt` e `summary.json`;
+- `docs/LOCAL_TEST_GUIDE.md`: instruções para baixar, extrair, abrir no VS Code e executar via PowerShell;
+- workflow `.github/workflows/runtime-poc.yml`: após compilar e executar CTest no runner Windows, reúne DLL/executáveis, script e guia em `diagnostics-local-test-kit-windows-x64.zip` e publica artefato com retenção de 14 dias.
+
+Cobertura prevista do script:
+1. vetores e contratos das primitivas criptográficas CNG;
+2. handoff do segredo e Job Object;
+3. persistência, flush, reabertura e rejeição de journal incompleto no Runtime;
+4. detecção de corrupção pelo Inspector e verificação SHA-256 de que o arquivo não foi alterado;
+5. Named Pipe e journal independente do Supervisor;
+6. replay após reinício de Runtime/Supervisor.
+
+**Estado:** código do kit e workflow adicionados; CI do commit que gera o artefato ainda precisa concluir. O kit é Windows x64 experimental, não valida Windows 7, x86, Server ou hardware EGT. A criptografia CNG e o bootstrap ainda não estão integrados como autenticação das mensagens do protocolo v2. O script não instala serviços nem altera aplicações hospedeiras.
