@@ -78,6 +78,38 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 - [Especificação](docs/SPECIFICATION.md)
 - [Segurança e privacidade](SECURITY.md)
 
+## Estado consolidado — 21/12/2026
+
+A implementação integrada de Runtime, Supervisor e Manager foi promovida à branch `main` pela PR [#7](https://github.com/Lvc4br/Diagnostics/pull/7), após aprovação dos workflows de validação.
+
+**O que está implementado e validado em CI:**
+- Runtime nativo com ABI C versionada, journal local, persistência e Inspector.
+- SDK portátil com instalação CMake e teste de consumidor externo.
+- Supervisor Windows x64 com Named Pipe local, ACL restrita, verificação de SID, journal independente e ACK após persistência.
+- Replay/recuperação de eventos pendentes após reinício no cenário E2E controlado.
+- Núcleo offline do Manager em Python/SQLite, importação de dossiês/journals, backup e verificação SHA-256.
+- Kit local Windows x64 com script PowerShell, verificação de manifesto SHA-256 e tarefa VS Code.
+
+**Validações CI recentes (21/12/2026):**
+- [Runtime native POC](https://github.com/Lvc4br/Diagnostics/actions/runs/49307061279): Windows x64 e Ubuntu x64 aprovados; build, testes, instalação, consumidor CMake e pacote. O runner Windows também montou e executou o kit local.
+- [Supervisor → Manager E2E](https://github.com/Lvc4br/Diagnostics/actions/runs/49307061239): Windows x64 aprovado; Runtime real enviou eventos ao Supervisor, o journal foi importado no Manager e as evidências foram preservadas.
+- [Manager core](https://github.com/Lvc4br/Diagnostics/actions/runs/49307061315): Windows e Ubuntu, Python 3.11, 3.12 e 3.13 aprovados.
+- [ABI header smoke](https://github.com/Lvc4br/Diagnostics/actions/runs/49307079016): consumidores C e C++ compilados em MSVC x86/x64 e Linux.
+
+**Limites que continuam valendo:**
+- O protocolo Runtime ↔ Supervisor implementado continua na versão experimental v2, com CRC32 e verificação local de SID. CRC32 detecta corrupção acidental, mas não autentica mensagens.
+- HMAC/HKDF e o bootstrap seguro têm componentes e testes isolados; o handshake autenticado IPC v3 ainda é especificação, não implementação integrada. Não declarar o canal autenticado.
+- O Manager é um núcleo offline/CLI, não uma interface administrativa gráfica nem um servidor remoto.
+- Windows 7, Runtime x86, Windows Server legado e hardware EGT ainda não foram validados.
+- Os testes de CI não substituem testes de campo, queda de energia, restauração operacional ou revisão de segurança independente.
+- O SDK e os componentes permanecem experimentais; não estão aprovados para produção.
+
+**Licenciamento:** o repositório ainda não possui arquivo `LICENSE`. A ausência de licença explícita não concede autorização geral de reutilização. Definir a estratégia de licença e distribuição antes de publicar o SDK como produto comercial para terceiros.
+
+Relatório detalhado: [STATUS_2026-12-21.md](docs/STATUS_2026-12-21.md).
+
+---
+
 ## Estado do projeto
 
 O Runtime SDK experimental 0.1.0 foi gerado e validado em CI para Windows x64 e Ubuntu x64. O pacote Windows inclui a biblioteca Runtime, `diagnostics_supervisor.exe`, Inspector, header C ABI, metadados CMake e documentação.
