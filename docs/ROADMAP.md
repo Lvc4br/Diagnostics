@@ -206,3 +206,45 @@ Nenhuma linguagem de implementação, biblioteca de terceiros, IPC, formato de a
 7. Só então aprovar compilador, CRT, bibliotecas, linkagem e distribuição.
 
 A proposta GCC como principal, MSVC para validação e Clang como complemento permanece hipótese, não decisão. A meta de tamanho não autoriza retirar funções essenciais de segurança, privacidade ou preservação.
+
+
+## Atualização — ABI C v0.1 em preparação
+
+- [x] Criar branch isolada para o contrato experimental.
+- [x] Especificar ciclo de vida inicial e códigos de retorno.
+- [x] Definir semântica distinta para evento aceito e evento persistido.
+- [x] Propor concorrência thread-safe com fila limitada e espera de flush limitada.
+- [x] Adicionar cabeçalho público C experimental.
+- [x] Adicionar smoke tests de compilação C e C++ e workflow Linux/MSVC.
+- [x] Executar CI do cabeçalho em Linux/GCC x64, Windows/MSVC x64 e Windows/MSVC x86.
+- [ ] Implementar a DLL Runtime mínima.
+- [ ] Testar ABI x86 e x64 e layout das estruturas.
+- [ ] Testar integração Python via ctypes.
+- [ ] Aprovar formalmente e congelar ABI v0.1 após evidências.
+
+**Limite desta entrega:** o cabeçalho e os testes de compilação não representam Runtime funcional nem validam persistência, concorrência real, desempenho, compatibilidade Windows 7 ou segurança. O contrato permanece experimental.
+
+
+## Atualização — persistência local
+
+- [x] Comparar conceitualmente binário append-only, SQLite e JSONL.
+- [x] Documentar requisitos de framing, durabilidade e recuperação.
+- [ ] Implementar protótipos equivalentes dos backends.
+- [ ] Medir latência, throughput, footprint, consumo e recuperação.
+- [ ] Escolher e versionar o formato de journal com base em evidências.
+
+A proposta do journal binário append-only é hipótese para prova de conceito. ZIP continua sendo formato de empacotamento, não journal ativo. A CI do cabeçalho passou em Linux x64, Windows x64 e Windows x86, mas ainda não existe DLL Runtime funcional.
+
+
+## Resultado — primeira prova comparativa do journal (2026-12-11)
+
+- [x] Implementar protótipo de formato binário append-only, JSONL e SQLite WAL em Python.
+- [x] Testar em GitHub Actions Linux e Windows com 10.000 eventos sintéticos.
+- [x] Verificar recuperação completa e truncamento da cauda binária.
+- [x] Publicar resultados e limitações em docs/REPORT_2026-12-11_JOURNAL_POC.md.
+- [ ] Repetir com variações de lote e carga.
+- [ ] Implementar os três backends em C/C++ nativo e medir p50/p95/p99, CPU, RAM, tamanho e recuperação.
+- [ ] Testar concorrência, disco cheio, corrupção e encerramento abrupto.
+- [ ] Validar Windows 7 SP1/10/11 e x86/x64.
+
+**Conclusão atual:** SQLite foi competitivo e apresentou menor tamanho final neste protótipo; binário teve throughput ligeiramente maior no Linux; JSONL teve maior volume e menor throughput. Como o teste foi escrito em Python e executado em runners virtuais diferentes, nenhum resultado seleciona o backend do Runtime.

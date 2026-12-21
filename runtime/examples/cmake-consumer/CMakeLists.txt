@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(diagnostics_consumer_smoke LANGUAGES C)
+find_package(DiagnosticsRuntime 0.1 CONFIG REQUIRED)
+add_executable(diagnostics_consumer_smoke main.c)
+target_link_libraries(diagnostics_consumer_smoke PRIVATE Diagnostics::Runtime)

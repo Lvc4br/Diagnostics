@@ -45,6 +45,25 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Documentação
 
+- [Guia de teste local no VS Code (Windows x64)](docs/LOCAL_TEST_GUIDE.md)
+
+- [Contrato experimental da ABI C v0.1](docs/ABI_C.md)
+- [Pacote SDK reutilizável](docs/SDK_PACKAGE.md)
+- [Especificação MVP do Supervisor](docs/SUPERVISOR_MVP_SPEC.md)
+- [Contrato da ponte Runtime → Supervisor](docs/RUNTIME_SUPERVISOR_BRIDGE.md)
+- [Projeto de replay durável e recuperação após reinício](docs/DURABLE_SUPERVISOR_REPLAY_DESIGN.md)
+- [Projeto de autenticação IPC v3 e anti-replay](docs/SUPERVISOR_IPC_AUTH_DESIGN.md)
+- [Especificação MVP do Manager](docs/MANAGER_MVP_SPEC.md)
+- [Protótipo do Supervisor (Windows)](supervisor/README.md)
+- [Núcleo offline do Manager](manager/README.md)
+- [Relatório de estado SDK + piloto CIO — 2026-12-11](docs/REPORT_2026-12-11_SDK_CIO_STATUS.md)
+- [Relatório de implementação Supervisor + Manager — 2026-12-11](docs/REPORT_2026-12-11_SUPERVISOR_MANAGER.md)
+- [Contrato de integração de aplicações e servidores](docs/INTEGRATION_CONTRACT.md)
+- [Avaliação do journal local](docs/LOCAL_JOURNAL.md)
+- [Relatório do protótipo comparativo do journal em Python — 2026-12-11](docs/REPORT_2026-12-11_JOURNAL_POC.md)
+- [Relatório do protótipo comparativo do journal nativo C++ — 2026-12-11](docs/REPORT_2026-12-11_NATIVE_JOURNAL_POC.md)
+- [Cabeçalho público C](include/diagnostics/diagnostics.h)
+
 - [Arquitetura do Runtime](docs/RUNTIME.md)
 - [Relatório Runtime — 2026-12-10](docs/REPORT_2026-12-10_RUNTIME.md)
 - [Relatório inicial — 2026-12-10](docs/REPORT_2026-12-10.md)
@@ -61,7 +80,17 @@ Tamanho, desempenho e compatibilidade só serão declarados após builds, benchm
 
 ## Estado do projeto
 
-Fundação documental e arquitetura conceitual em evolução. Runtime, Supervisor e Manager ainda não foram implementados. A próxima etapa será comparar linguagens, toolchains, bibliotecas e estrutura física do projeto antes de iniciar a implementação.
+O Runtime SDK experimental 0.1.0 foi gerado e validado em CI para Windows x64 e Ubuntu x64. O pacote Windows inclui a biblioteca Runtime, `diagnostics_supervisor.exe`, Inspector, header C ABI, metadados CMake e documentação.
+
+O Supervisor Windows x64 usa Named Pipe local, ACL restrita ao usuário, rejeição de clientes remotos, validação do SID do processo cliente, journal independente e ACK após gravação e `FlushFileBuffers`. A ponte Runtime → Supervisor evoluiu para o protocolo experimental v2: identidade aleatória persistente por instalação, sequência contínua no journal local, HELLO_ACK com high-water mark do journal do Supervisor e replay streaming após reinício. O Supervisor reconstrói o high-water mark ao iniciar, rejeita lacunas e evita duplicar o último evento confirmado. O teste E2E reinicia Runtime e Supervisor e verifica a recuperação de eventos pendentes; o workflow [48855540832](https://github.com/Lvc4br/Diagnostics/actions/runs/48855540832) passou no Windows x64 (build, CTest, teste do pacote instalado, consumidor CMake e ZIP) e Ubuntu x64 (build, testes, instalação, consumidor e ZIP). O teste específico de replay após reinício passou no CTest Windows. O Supervisor desta versão continua Windows-only.
+
+O Manager possui importador offline do journal binário do Supervisor, validação de frames/CRC32, armazenamento, backup independente e verificação SHA-256. O importador v2 e os testes ampliados passaram nas seis combinações Windows/Ubuntu × Python 3.11/3.12/3.13 no workflow [48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794).
+
+O núcleo offline do Manager foi implementado em Python standard library/SQLite. Valida dossiês com allowlist estrita, importa journals binários do Supervisor, armazena o pacote, gera backup independente, verifica SHA-256 e emite autorização HMAC por pacote. Também possui cadastro local de projetos/dispositivos, catálogo de eventos versionado e fila de ocorrências priorizada por severidade. O importador Supervisor v2 e a expansão de projetos/dispositivos, fila de ocorrências e CLI passaram em Windows e Ubuntu com Python 3.11, 3.12 e 3.13 (6 combinações; run [48852929794](https://github.com/Lvc4br/Diagnostics/actions/runs/48852929794)).
+
+**Limites atuais:** o replay v2 passou no cenário E2E controlado de reinício em Windows x64, mas isso não prova recuperação após queda de energia ou falha física. Ainda não há handshake criptográfico por segredo de sessão/MAC, índice de deduplicação histórica geral, quotas ou reconciliação completa. Manager ainda não possui listener remoto/TLS, interface administrativa, multiusuário, política de retenção ou teste de restauração. Windows 7, x86 e hardware EGT permanecem sem validação. Os componentes são experimentais e não estão prontos para produção.
+
+O piloto CIO passou no CI: DLL confirmada dentro do bundle PyInstaller, CIO.exe empacotado executado em modo headless e Inspector confirmou exatamente dois eventos (início/encerramento) nos workflows [48845717947](https://github.com/Lvc4br/ponte/actions/runs/48845717947) e [48845717965](https://github.com/Lvc4br/ponte/actions/runs/48845717965). Teste interativo em estação EGT e medições de CPU/RAM/latência ainda estão pendentes.
 
 ## Relatório consolidado
 
